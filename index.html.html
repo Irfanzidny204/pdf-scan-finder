@@ -1,0 +1,2804 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1115" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>PDF Scan Finder — Offline OCR &amp; Android Ready</title>
+  <!-- CDN Stabil -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg-app: #0f1115;
+      --bg-viewer: #17191f;
+      --bg-panel: #12141a;
+      --bg-card: #1c1f27;
+      --bg-card-hover: #242833;
+      --border: #2e3340;
+      --border-soft: #232732;
+      --text-main: #f1f5f9;
+      --text-muted: #9aa4b2;
+      --text-dim: #6b7688;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: rgba(37, 99, 235, 0.16);
+      --ok: #10b981;
+      --ok-soft: rgba(16, 185, 129, 0.15);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.16);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.15);
+      --panel-w: 390px;
+      --toolbar-h: 56px;
+      --bottom-h: 64px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg-app);
+      color: var(--text-main);
+      font-family: var(--font);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #343a48; border-radius: 99px; }
+
+    /* Shell utama */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      height: 100dvh;
+      width: 100%;
+      padding-top: env(safe-area-inset-top);
+    }
+
+    /* Banner mode sementara jika IndexedDB diblokir */
+    .storage-warn {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 12px;
+      background: #422006;
+      border-bottom: 1px solid #92400e;
+      color: #fde68a;
+      font-size: 12px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .storage-warn.show { display: flex; }
+
+    /* Top Toolbar */
+    .toolbar {
+      min-height: var(--toolbar-h);
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      flex-shrink: 0;
+      z-index: 30;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .toolbar::-webkit-scrollbar { display: none; }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+    }
+    .brand-title {
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+
+    .tb-sep {
+      width: 1px;
+      height: 24px;
+      background: var(--border);
+      flex-shrink: 0;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 40px;
+      padding: 0 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-main);
+      font-family: var(--font);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      user-select: none;
+      transition: background 0.14s, border-color 0.14s, transform 0.08s;
+    }
+    .btn:hover:not(:disabled) { background: var(--bg-card-hover); border-color: #464e62; }
+    .btn:active:not(:disabled) { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-danger { background: var(--danger-soft); border-color: rgba(239,68,68,0.4); color: #fca5a5; }
+    .btn-active { background: var(--accent-soft); border-color: var(--accent); color: #93c5fd; }
+    .btn-icon { width: 40px; padding: 0; }
+    .btn-sm { min-height: 34px; padding: 0 10px; font-size: 12px; }
+
+    .nav-group { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .page-input {
+      width: 46px;
+      min-height: 36px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg-app);
+      color: var(--text-main);
+      text-align: center;
+      font-size: 13px;
+      font-weight: 700;
+      font-family: var(--mono);
+    }
+    .tb-meta { font-size: 12px; color: var(--text-muted); font-family: var(--mono); min-width: 28px; text-align: center; }
+    .spacer { flex: 1; }
+
+    .saved-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--ok-soft);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      flex-shrink: 0;
+    }
+    .saved-pill.mem {
+      background: var(--warn-soft);
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+
+    /* Workspace Split */
+    .workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Viewer PDF (Kiri) */
+    .viewer {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      background: var(--bg-viewer);
+      overflow: auto;
+      position: relative;
+      padding: 18px 14px 80px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+    .viewer.crop-mode { cursor: crosshair; }
+
+    .welcome {
+      margin: auto;
+      max-width: 460px;
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1px dashed #3d4558;
+      border-radius: 16px;
+      padding: 30px 22px;
+      text-align: center;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.35);
+    }
+    .welcome-icon {
+      width: 60px;
+      height: 60px;
+      margin: 0 auto 14px;
+      border-radius: 16px;
+      background: var(--accent-soft);
+      color: #60a5fa;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .welcome h2 { margin: 0 0 8px; font-size: 18px; }
+    .welcome p { margin: 0 0 18px; font-size: 13px; line-height: 1.55; color: var(--text-muted); }
+    .welcome-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+
+    .page-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex-shrink: 0;
+      width: fit-content;
+    }
+    .page-header {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+    .page-num-label { font-weight: 700; font-family: var(--mono); color: #cbd5e1; }
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      border-radius: 99px;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+    .badge-digital { background: rgba(56,189,248,0.16); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); }
+    .badge-scan { background: var(--warn-soft); color: #fcd34d; border: 1px solid rgba(245,158,11,0.4); }
+    .badge-ok { background: var(--ok-soft); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.4); }
+
+    .page-surface {
+      position: relative;
+      background: #fff;
+      border-radius: 2px;
+      overflow: hidden;
+      flex-shrink: 0;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.52);
+    }
+    .page-canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
+    .highlight-layer { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+    .hl-box {
+      position: absolute;
+      background: rgba(250,204,21,0.38);
+      border: 1px solid #eab308;
+      border-radius: 2px;
+    }
+    .hl-box.active {
+      background: rgba(249,115,22,0.48);
+      border: 2px solid #f97316;
+      z-index: 6;
+      animation: pulseHl 1.2s ease-in-out infinite;
+    }
+    @keyframes pulseHl {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(249,115,22,0.55); }
+      50% { box-shadow: 0 0 0 4px rgba(249,115,22,0.15); }
+    }
+
+    .text-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      overflow: hidden;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .text-layer span {
+      position: absolute;
+      color: transparent;
+      white-space: pre;
+      line-height: 1;
+      transform-origin: left top;
+      cursor: text;
+    }
+    .text-layer span::selection { background: rgba(37,99,235,0.35); color: transparent; }
+
+    .crop-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: none;
+      touch-action: none;
+      background: rgba(37,99,235,0.06);
+    }
+    .viewer.crop-mode .crop-overlay { display: block; cursor: crosshair; }
+    .crop-rect {
+      position: absolute;
+      border: 2px dashed #2563eb;
+      background: rgba(37,99,235,0.2);
+      pointer-events: none;
+      display: none;
+    }
+
+    /* Panel Kanan Desktop */
+    .side-panel {
+      width: var(--panel-w);
+      flex-shrink: 0;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      z-index: 35;
+    }
+    .panel-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      margin: 10px 12px 0;
+      padding: 4px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      flex-shrink: 0;
+    }
+    .tab-btn {
+      min-height: 36px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: #2c313f;
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.35);
+    }
+
+    /* Container tab ketat min-height:0 agar Recognize Now selalu sticky */
+    .tab-pane {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .tab-pane.active { display: flex; }
+
+    .pane-fixed {
+      padding: 12px 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .pane-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 4px 12px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Search Pill */
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 0 6px 0 10px;
+      min-height: 46px;
+    }
+    .search-box:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37,99,235,0.22);
+    }
+    .search-box input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      color: var(--text-main);
+      font-family: var(--font);
+      font-size: 16px; /* Hindari auto-zoom Chrome Android */
+      padding: 8px 0;
+      outline: none;
+    }
+    .search-icon-btn {
+      width: 34px;
+      height: 34px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .search-icon-btn:hover { background: var(--bg-card-hover); color: var(--text-main); }
+
+    .find-btn-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+    .find-status { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--text-muted); }
+
+    /* Card Recognize Now Sticky (Tidak pernah terpotong!) */
+    .ocr-action-card {
+      background: var(--bg-card);
+      border: 1px solid rgba(37,99,235,0.35);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .ocr-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .ocr-card-title { font-size: 13px; font-weight: 700; color: #f8fafc; }
+    .ocr-card-sub { font-size: 11.5px; color: var(--text-muted); line-height: 1.4; margin: 0; }
+    .ocr-card-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .progress-card {
+      background: var(--bg-card);
+      border: 1px solid rgba(37,99,235,0.5);
+      border-radius: 12px;
+      padding: 12px;
+      display: none;
+      flex-direction: column;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .prog-top { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 700; }
+    .prog-stage { font-size: 11.5px; color: var(--text-muted); }
+    .prog-track { width: 100%; height: 8px; border-radius: 99px; background: #0f1115; overflow: hidden; }
+    .prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #2563eb, #60a5fa); border-radius: 99px; transition: width 0.15s ease; }
+
+    .ready-bar {
+      background: var(--ok-soft);
+      border: 1px solid rgba(16,185,129,0.35);
+      border-radius: 10px;
+      padding: 10px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .ready-head { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 700; color: #6ee7b7; }
+    .ready-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    /* Pengaturan */
+    .settings-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .settings-card.open { display: flex; }
+    .opt-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; cursor: pointer; }
+    .opt-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+    .opt-col { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
+    .opt-select {
+      width: 100%;
+      min-height: 40px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--text-main);
+      font-family: var(--font);
+      font-size: 14px;
+      padding: 0 9px;
+    }
+
+    /* Results list */
+    .result-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 11px;
+      cursor: pointer;
+      text-align: left;
+      width: 100%;
+      color: inherit;
+      font-family: var(--font);
+    }
+    .result-item:hover { background: var(--bg-card-hover); }
+    .result-item.active { border-color: #f97316; background: rgba(249,115,22,0.12); }
+    .ri-top { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 11px; }
+    .ri-page { padding: 2px 7px; border-radius: 5px; background: #2c3240; color: #fff; font-family: var(--mono); font-weight: 700; }
+    .ri-kind-exact { color: #6ee7b7; font-weight: 700; }
+    .ri-kind-fuzzy { color: #fcd34d; font-weight: 700; }
+    .ri-snippet { font-size: 12px; line-height: 1.45; color: #cbd5e1; word-break: break-word; font-family: var(--mono); }
+    .ri-snippet mark { background: rgba(250,204,21,0.35); color: #fef08a; border-radius: 2px; padding: 0 2px; font-weight: 700; }
+
+    /* Tabel Excel */
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .kpi-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; }
+    .kpi-label { font-size: 10.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .kpi-val { font-size: 17px; font-weight: 800; font-family: var(--mono); margin-top: 2px; }
+
+    .excel-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .col-toggles { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11.5px; color: var(--text-muted); }
+    .col-toggles label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+    .excel-wrap {
+      flex: 1;
+      min-height: 180px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      overflow: auto;
+      background: var(--bg-app);
+    }
+    table.excel { border-collapse: collapse; width: 100%; font-size: 12px; white-space: nowrap; }
+    table.excel th, table.excel td {
+      border-right: 1px solid var(--border-soft);
+      border-bottom: 1px solid var(--border-soft);
+      padding: 7px 9px;
+      text-align: left;
+    }
+    table.excel th { position: sticky; top: 0; background: #1e222b; color: #e2e8f0; font-weight: 700; z-index: 2; }
+    .th-inner { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .af-btn {
+      width: 22px; height: 22px; border: 1px solid var(--border); border-radius: 4px;
+      background: var(--bg-card); color: var(--text-muted); cursor: pointer; font-size: 10px;
+    }
+    .af-btn.filtered { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .page-jump-btn {
+      background: #2c3240; color: #93c5fd; border: 0; border-radius: 5px;
+      padding: 3px 7px; font-family: var(--mono); font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    table.excel td[contenteditable="true"]:focus { outline: 2px solid var(--accent); background: #172033; }
+
+    /* Data & Penyimpanan tab */
+    .doc-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .doc-item.active { border-color: var(--accent); background: rgba(37,99,235,0.1); }
+    .doc-item-title { font-size: 13px; font-weight: 700; word-break: break-word; }
+    .doc-item-meta { font-size: 11.5px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 8px; }
+    .doc-item-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    /* Bottom Navigation Bar (Khusus Mobile <= 860px) */
+    .bottom-nav {
+      display: none;
+      height: calc(var(--bottom-h) + env(safe-area-inset-bottom));
+      padding-bottom: env(safe-area-inset-bottom);
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border);
+      grid-template-columns: repeat(4, 1fr);
+      flex-shrink: 0;
+      z-index: 45;
+    }
+    .bn-btn {
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-family: var(--font);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      min-height: 44px;
+    }
+    .bn-btn.active { color: #60a5fa; }
+
+    /* Floating OCR pill di mobile saat lihat tab Dokumen */
+    .floating-ocr-pill {
+      display: none;
+      position: fixed;
+      left: 50%;
+      bottom: calc(var(--bottom-h) + env(safe-area-inset-bottom) + 12px);
+      transform: translateX(-50%);
+      z-index: 46;
+      background: #1e3a8a;
+      border: 1px solid #3b82f6;
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+      align-items: center;
+      gap: 8px;
+    }
+    .floating-ocr-pill.show { display: flex; }
+
+    .crop-banner {
+      display: none;
+      position: fixed;
+      top: calc(var(--toolbar-h) + 10px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      background: #1e3a8a;
+      border: 1px solid #3b82f6;
+      color: #eff6ff;
+      padding: 8px 14px;
+      border-radius: 99px;
+      font-size: 12.5px;
+      font-weight: 600;
+      align-items: center;
+      gap: 10px;
+      max-width: 92vw;
+    }
+    .crop-banner.show { display: flex; }
+
+    /* Modals & Popovers */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(0,0,0,0.74);
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 640px;
+      max-height: 86vh;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-head { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px; }
+    .modal-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .modal-foot { padding: 10px 16px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+    .raw-textarea {
+      width: 100%;
+      min-height: 200px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-app);
+      color: var(--text-main);
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.5;
+      padding: 10px;
+      resize: vertical;
+    }
+
+    .af-popover {
+      display: none;
+      position: fixed;
+      z-index: 95;
+      width: 250px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      box-shadow: 0 16px 36px rgba(0,0,0,0.65);
+      flex-direction: column;
+      gap: 8px;
+    }
+    .af-popover.open { display: flex; }
+    .af-list { max-height: 170px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; }
+    .af-list label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+
+    .toast {
+      position: fixed;
+      bottom: calc(var(--bottom-h) + 18px);
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      padding: 9px 16px;
+      border-radius: 99px;
+      font-size: 12.5px;
+      font-weight: 600;
+      z-index: 120;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      max-width: 92vw;
+      text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* RESPONSIF ANDROID / MOBILE (<= 860px) */
+    @media (max-width: 860px) {
+      .desktop-only { display: none !important; }
+      .btn { min-height: 44px; }
+      .btn-icon { width: 44px; }
+      .bottom-nav { display: grid; }
+      .panel-tabs { display: none; }
+      .viewer { padding: 10px 8px 28px; }
+      .side-panel { width: 100%; border-left: 0; display: none; flex: 1; }
+      body[data-mobile-view="doc"] .viewer { display: flex; }
+      body[data-mobile-view="doc"] .side-panel { display: none; }
+      body:not([data-mobile-view="doc"]) .viewer { display: none; }
+      body:not([data-mobile-view="doc"]) .side-panel { display: flex; }
+    }
+  </style>
+</head>
+<body data-mobile-view="doc">
+  <div class="app-shell">
+    <!-- Banner Mode Sementara -->
+    <div id="storageWarn" class="storage-warn">
+      <span>Mode Sementara: penyimpanan browser dibatasi, gunakan Ekspor Backup</span>
+      <button id="btnWarnBackup" class="btn btn-sm" type="button">Ekspor</button>
+    </div>
+
+    <!-- Top Toolbar -->
+    <header class="toolbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><circle cx="11" cy="15" r="2.5"/><line x1="13" y1="17" x2="15.5" y2="19.5"/></svg>
+        </div>
+        <span class="brand-title">PDF Scan Finder</span>
+      </div>
+
+      <div class="tb-sep desktop-only"></div>
+
+      <label class="btn btn-primary" for="fileInput" title="Buka PDF atau foto scan">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Buka</span>
+        <input id="fileInput" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*" hidden />
+      </label>
+
+      <button id="btnDemo" class="btn" type="button" title="Muat 2 halaman contoh scan KOHLER Packing List">
+        <span>Contoh</span>
+      </button>
+
+      <div class="nav-group desktop-only">
+        <button id="btnPrevPage" class="btn btn-icon" type="button" disabled>&lt;</button>
+        <input id="pageInput" class="page-input" type="number" min="1" value="1" disabled />
+        <span id="pageTotal" class="tb-meta">/ 0</span>
+        <button id="btnNextPage" class="btn btn-icon" type="button" disabled>&gt;</button>
+      </div>
+
+      <div class="nav-group desktop-only">
+        <button id="btnZoomOut" class="btn btn-icon" type="button">−</button>
+        <span id="zoomLabel" class="tb-meta" style="min-width:44px">100%</span>
+        <button id="btnZoomIn" class="btn btn-icon" type="button">+</button>
+        <button id="btnZoomFit" class="btn" type="button">Fit</button>
+      </div>
+
+      <button id="btnCropMode" class="btn" type="button" title="Tarik kotak untuk OCR ulang area tertentu" disabled>
+        <span>Crop OCR</span>
+      </button>
+
+      <div class="spacer"></div>
+      <span id="savedBadge" class="saved-pill">Offline Siap</span>
+    </header>
+
+    <!-- Workspace -->
+    <div class="workspace">
+      <!-- Viewer PDF -->
+      <main id="viewer" class="viewer">
+        <div id="welcomeScreen" class="welcome">
+          <div class="welcome-icon">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><circle cx="11" cy="15" r="2.5"/><line x1="13" y1="17" x2="15.5" y2="19.5"/></svg>
+          </div>
+          <h2>Pembaca PDF Scan &amp; OCR Offline</h2>
+          <p>File PDF/foto scan dan hasil OCR otomatis tersimpan lokal di perangkat menggunakan <strong>IndexedDB</strong>. Aman di-refresh tanpa mengulang OCR dari awal.</p>
+          <div class="welcome-actions">
+            <label class="btn btn-primary" for="fileInput">Buka PDF / Foto Scan</label>
+            <button id="btnDemoWelcome" class="btn" type="button">Coba Contoh Scan</button>
+          </div>
+        </div>
+      </main>
+
+      <!-- Panel Kanan (Desktop) / Tab Penuh (Android) -->
+      <aside id="sidePanel" class="side-panel">
+        <div class="panel-tabs">
+          <button id="tabBtnFind" class="tab-btn active" type="button">Cari &amp; OCR</button>
+          <button id="tabBtnExcel" class="tab-btn" type="button">Tabel Excel</button>
+          <button id="tabBtnData" class="tab-btn" type="button">Data</button>
+        </div>
+
+        <!-- TAB 1: CARI & OCR -->
+        <div id="paneFind" class="tab-pane active">
+          <div class="pane-fixed">
+            <div class="search-box">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input id="searchInput" type="text" placeholder="Cari kode material, PO, teks..." autocomplete="off" />
+              <button id="btnClearSearch" class="search-icon-btn" type="button" style="display:none">×</button>
+              <button id="btnGear" class="search-icon-btn" type="button" title="Pengaturan OCR & Pencarian">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              </button>
+            </div>
+
+            <div class="find-btn-row">
+              <button id="btnFindPrev" class="btn" type="button">Previous</button>
+              <button id="btnFindNext" class="btn" type="button">Next</button>
+              <button id="btnFindAll" class="btn" type="button">Find All</button>
+            </div>
+
+            <div class="find-status">
+              <span id="matchCounter">Belum ada dokumen</span>
+              <span id="fuzzyIndicator" style="color:#60a5fa;font-weight:700">Fuzzy ON</span>
+            </div>
+
+            <!-- KARTU AKSI OCR STICKY (TIDAK PERNAH TERPOTONG SCROLL) -->
+            <div id="recognizeCard" class="ocr-action-card" style="display:none">
+              <div class="ocr-card-head">
+                <span id="scanCountTitle" class="ocr-card-title">Halaman scan terdeteksi</span>
+                <span class="status-badge badge-scan">Checkpoint Aktif</span>
+              </div>
+              <p class="ocr-card-sub">Jalankan OCR agar teks bisa dicari. Hasil tiap halaman langsung disimpan ke IndexedDB.</p>
+              <div class="ocr-card-btns">
+                <button id="btnRecognizeNow" class="btn btn-primary" type="button" style="flex:1">Recognize Now</button>
+                <button id="btnRecognizeOne" class="btn btn-sm" type="button">Hal Ini Saja</button>
+              </div>
+            </div>
+
+            <!-- PROGRESS OCR -->
+            <div id="progressCard" class="progress-card">
+              <div class="prog-top">
+                <span id="progPage">Hal. 1 / 1</span>
+                <span id="progPct" style="font-family:var(--mono);color:#93c5fd">0%</span>
+              </div>
+              <div id="progStage" class="prog-stage">Menyiapkan mesin OCR...</div>
+              <div class="prog-track"><div id="progFill" class="prog-fill"></div></div>
+              <button id="btnCancelOcr" class="btn btn-danger btn-sm" type="button" style="align-self:flex-end">Jeda / Stop</button>
+            </div>
+
+            <!-- OCR READY -->
+            <div id="ocrReadyCard" class="ready-bar">
+              <div class="ready-head">
+                <span id="ocrReadyLabel">Tersimpan Offline</span>
+                <span>✓</span>
+              </div>
+              <div class="ready-actions">
+                <button id="btnReOcr" class="btn btn-sm" type="button">OCR Ulang</button>
+                <button id="btnViewText" class="btn btn-sm" type="button">Lihat Teks / Paste</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pane-scroll">
+            <!-- Settings Drawer -->
+            <div id="settingsCard" class="settings-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:12.5px">
+                <span>Pengaturan OCR &amp; Pencarian</span>
+                <button id="btnCloseSettings" class="search-icon-btn" type="button" style="width:28px;height:28px">×</button>
+              </div>
+              <label class="opt-row"><span>Toleransi Typo OCR (Fuzzy)</span><input id="optFuzzy" type="checkbox" checked /></label>
+              <label class="opt-row"><span>Abaikan strip (-) &amp; spasi</span><input id="optIgnoreDash" type="checkbox" checked /></label>
+              <label class="opt-row"><span>Match Case</span><input id="optMatchCase" type="checkbox" /></label>
+              <label class="opt-row"><span>Hapus garis tabel saat OCR</span><input id="optRemoveGrid" type="checkbox" checked /></label>
+              <div class="opt-col">
+                <label for="optScale">Resolusi OCR (Otomatis aman untuk RAM)</label>
+                <select id="optScale" class="opt-select">
+                  <option value="1.6">1.6x — Sangat Cepat / Hemat RAM</option>
+                  <option value="2.0">2.0x — Default Android</option>
+                  <option value="2.6">2.6x — Tajam (Desktop / HP 6GB+)</option>
+                  <option value="3.0">3.0x — Maksimal</option>
+                </select>
+              </div>
+              <div class="opt-col">
+                <label for="optPsm">Mode Tata Letak (PSM)</label>
+                <select id="optPsm" class="opt-select">
+                  <option value="11">11 — Sparse / Tabel (Disarankan)</option>
+                  <option value="3">3 — Otomatis</option>
+                  <option value="6">6 — Blok Teks</option>
+                </select>
+              </div>
+              <div class="opt-col">
+                <label for="optLang">Bahasa OCR</label>
+                <select id="optLang" class="opt-select">
+                  <option value="eng">eng (SKU / Kode / Angka)</option>
+                  <option value="ind">ind (Indonesia)</option>
+                  <option value="eng+ind">eng+ind (Campuran)</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="resultsList" style="display:flex;flex-direction:column;gap:8px"></div>
+          </div>
+        </div>
+
+        <!-- TAB 2: TABEL EXCEL -->
+        <div id="paneExcel" class="tab-pane">
+          <div class="pane-fixed">
+            <div class="kpi-grid">
+              <div class="kpi-card"><div class="kpi-label">Baris Tampil</div><div id="kpiRows" class="kpi-val">0</div></div>
+              <div class="kpi-card"><div class="kpi-label">Total Delivery Qty</div><div id="kpiQty" class="kpi-val" style="color:#60a5fa">0</div></div>
+              <div class="kpi-card"><div class="kpi-label">Material Unik</div><div id="kpiMat" class="kpi-val">0</div></div>
+              <div class="kpi-card"><div class="kpi-label">PO Unik</div><div id="kpiPo" class="kpi-val">0</div></div>
+            </div>
+
+            <div class="excel-actions">
+              <button id="btnAddRow" class="btn btn-sm" type="button">+ Baris</button>
+              <button id="btnParseExcel" class="btn btn-sm" type="button">Parse Ulang</button>
+              <button id="btnExportXlsx" class="btn btn-primary btn-sm" type="button">Excel (.xlsx)</button>
+              <button id="btnCopyTsv" class="btn btn-sm" type="button">Copy TSV</button>
+              <button id="btnExportCsv" class="btn btn-sm" type="button">CSV</button>
+              <button id="btnClearFilters" class="btn btn-danger btn-sm" type="button" style="display:none">Reset Filter</button>
+            </div>
+
+            <div class="col-toggles" id="colToggles"></div>
+          </div>
+
+          <div class="pane-scroll" style="padding-top:0">
+            <div class="excel-wrap">
+              <table class="excel">
+                <thead id="excelHead"></thead>
+                <tbody id="excelBody"></tbody>
+              </table>
+            </div>
+            <div id="excelFallback" style="display:none;font-size:12px;color:var(--text-muted);background:var(--bg-card);padding:10px;border-radius:9px;border:1px solid var(--border)">
+              Parser otomatis belum menemukan baris terstruktur. Gunakan <strong>Lihat Teks / Paste</strong> atau klik <strong>+ Baris</strong>.
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: DATA & PENYIMPANAN (INDEXEDDB) -->
+        <div id="paneData" class="tab-pane">
+          <div class="pane-fixed">
+            <div class="kpi-grid">
+              <div class="kpi-card"><div class="kpi-label">Dokumen Tersimpan</div><div id="storageDocCount" class="kpi-val">0</div></div>
+              <div class="kpi-card"><div class="kpi-label">Ruang Terpakai</div><div id="storageUsage" class="kpi-val" style="font-size:15px;color:#6ee7b7">0 MB</div></div>
+            </div>
+            <div class="excel-actions">
+              <button id="btnExportBackup" class="btn btn-primary btn-sm" type="button">Ekspor Backup (.json)</button>
+              <label class="btn btn-sm" for="importBackupInput">Impor Backup (.json)<input id="importBackupInput" type="file" accept=".json,application/json" hidden /></label>
+              <button id="btnResetAllData" class="btn btn-danger btn-sm" type="button">Reset Semua Data</button>
+            </div>
+          </div>
+          <div class="pane-scroll" id="savedDocsList"></div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Bottom Navigation Bar (Mobile Android) -->
+    <nav class="bottom-nav" aria-label="Navigasi utama">
+      <button class="bn-btn active" data-view="doc" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        <span>Dokumen</span>
+      </button>
+      <button class="bn-btn" data-view="find" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span>Cari &amp; OCR</span>
+      </button>
+      <button class="bn-btn" data-view="excel" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+        <span>Tabel Excel</span>
+      </button>
+      <button class="bn-btn" data-view="data" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+        <span>Data</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Pill Progres Mengambang Mobile -->
+  <div id="floatingOcrPill" class="floating-ocr-pill">
+    <span id="floatingOcrText">OCR 0%</span>
+  </div>
+
+  <!-- Banner Crop Mode -->
+  <div id="cropBanner" class="crop-banner">
+    <span>Tarik kotak di atas area scan</span>
+    <button id="btnExitCrop" class="btn btn-sm" type="button">Selesai</button>
+  </div>
+
+  <!-- Modal Lihat Teks / Paste Manual -->
+  <div id="textModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>Lihat Teks OCR / Paste Manual</span>
+        <button id="btnCloseTextModal" class="btn btn-icon btn-sm" type="button">×</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <label for="rawPageSelect" style="font-size:12.5px;color:var(--text-muted)">Halaman:</label>
+          <select id="rawPageSelect" class="opt-select" style="width:auto;min-width:120px"></select>
+          <button id="btnCopyRawText" class="btn btn-sm" type="button">Salin</button>
+        </div>
+        <textarea id="rawTextArea" class="raw-textarea" placeholder="Tempel teks hasil Google Lens di sini..."></textarea>
+      </div>
+      <div class="modal-foot">
+        <button id="btnCloseTextModal2" class="btn" type="button">Tutup</button>
+        <button id="btnApplyManualText" class="btn btn-primary" type="button">Simpan Teks Manual</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Hasil Crop OCR -->
+  <div id="cropResultModal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:440px">
+      <div class="modal-head">
+        <span>Hasil Crop OCR (3.2x)</span>
+        <button id="btnCloseCropModal" class="btn btn-icon btn-sm" type="button">×</button>
+      </div>
+      <div class="modal-body">
+        <div style="background:#fff;padding:6px;border-radius:8px;text-align:center">
+          <img id="cropPreviewImg" alt="Crop" style="max-width:100%;max-height:140px" />
+        </div>
+        <textarea id="cropResultText" class="raw-textarea" style="min-height:90px" readonly></textarea>
+      </div>
+      <div class="modal-foot">
+        <button id="btnCopyCropText" class="btn btn-sm" type="button">Salin</button>
+        <button id="btnSearchCropText" class="btn btn-primary btn-sm" type="button">Cari Teks Ini</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Popover AutoFilter Excel -->
+  <div id="afPopover" class="af-popover">
+    <div id="afTitle" style="font-size:12.5px;font-weight:700">Filter Kolom</div>
+    <div style="display:flex;gap:6px">
+      <button id="afSortAsc" class="btn btn-sm" type="button" style="flex:1">Urut A→Z</button>
+      <button id="afSortDesc" class="btn btn-sm" type="button" style="flex:1">Urut Z→A</button>
+    </div>
+    <input id="afSearch" class="opt-select" type="text" placeholder="Cari nilai..." style="min-height:36px" />
+    <label style="font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer">
+      <input id="afAll" type="checkbox" checked /> <span>Pilih Semua</span>
+    </label>
+    <div id="afList" class="af-list"></div>
+    <div style="display:flex;justify-content:space-between;gap:6px">
+      <button id="afClear" class="btn btn-sm" type="button">Hapus</button>
+      <button id="afApply" class="btn btn-primary btn-sm" type="button">Terapkan</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // 1. KONFIGURASI, DETEKSI ANDROID & STATE
+      // ============================================================
+      const PDF_WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDF_WORKER_URL;
+      }
+
+      const isMobile = /Android|webOS|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth <= 860;
+      const MAX_OCR_PIXELS = isMobile ? 5_000_000 : 9_000_000;
+
+      const DEFAULT_SETTINGS = {
+        fuzzy: true,
+        ignoreDash: true,
+        matchCase: false,
+        removeGrid: true,
+        scale: isMobile ? '2.0' : '2.6',
+        psm: '11',
+        lang: 'eng',
+      };
+
+      const EXCEL_COLS = [
+        { key: 'page', label: 'Halaman', def: true },
+        { key: 'material', label: 'Material', def: true },
+        { key: 'description', label: 'Deskripsi', def: true },
+        { key: 'orderQty', label: 'Order Qty', def: false },
+        { key: 'deliveryQty', label: 'Delivery Qty (EAM)', def: true },
+        { key: 'weight', label: 'Weight (KG)', def: false },
+        { key: 'volume', label: 'Volume', def: false },
+        { key: 'customerPO', label: 'Customer P.O.', def: true },
+        { key: 'salesOrder', label: 'Sales Order', def: false },
+      ];
+
+      const state = {
+        dbOk: false,
+        activeDocId: null,
+        activeDocName: '',
+        pages: [],
+        zoom: 1,
+        currentPage: 1,
+        matches: [],
+        activeMatchIdx: -1,
+        ocrRunning: false,
+        ocrCancel: false,
+        worker: null,
+        cropMode: false,
+        settings: { ...DEFAULT_SETTINGS },
+        excelRows: [],
+        manualEdits: {}, // rowId -> { key: val }
+        customRows: [],
+        excelFilters: {},
+        visibleCols: new Set(EXCEL_COLS.filter((c) => c.def).map((c) => c.key)),
+        activeAfCol: null,
+      };
+
+      const $ = (id) => document.getElementById(id);
+      let toastTimer = null;
+      function toast(msg, ms = 2600) {
+        const el = $('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+      }
+      function escapeHtml(s) {
+        return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+      function copyText(text, label = 'Teks disalin') {
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(() => toast(label)).catch(() => fallbackCopy(text, label));
+        } else fallbackCopy(text, label);
+      }
+      function fallbackCopy(text, label) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); toast(label); } catch (_) { toast('Gagal menyalin'); }
+        ta.remove();
+      }
+
+      // ============================================================
+      // 2. LAYER PERSISTENSI LOKAL (IndexedDB: pdf_scan_finder_db)
+      // ============================================================
+      const DB_NAME = 'pdf_scan_finder_db';
+      const DB_VER = 1;
+      let idb = null;
+
+      // Membuka IndexedDB dengan pengamanan try/catch agar tidak pernah crash
+      async function initDB() {
+        try {
+          if (!('indexedDB' in window)) throw new Error('IndexedDB tidak tersedia');
+          if (navigator.storage && navigator.storage.persist) {
+            navigator.storage.persist().catch(() => {});
+          }
+          idb = await new Promise((resolve, reject) => {
+            const req = indexedDB.open(DB_NAME, DB_VER);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains('documents')) {
+                db.createObjectStore('documents', { keyPath: 'id' });
+              }
+              if (!db.objectStoreNames.contains('pages')) {
+                db.createObjectStore('pages', { keyPath: ['docId', 'pageNum'] });
+              }
+              if (!db.objectStoreNames.contains('appState')) {
+                db.createObjectStore('appState', { keyPath: 'key' });
+              }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error || new Error('Gagal buka IndexedDB'));
+          });
+          state.dbOk = true;
+          $('savedBadge').textContent = 'Tersimpan Offline';
+          $('savedBadge').classList.remove('mem');
+        } catch (err) {
+          console.warn('IndexedDB fallback ke memori:', err);
+          state.dbOk = false;
+          $('storageWarn').classList.add('show');
+          $('savedBadge').textContent = 'Mode Sementara';
+          $('savedBadge').classList.add('mem');
+        }
+      }
+
+      function dbTx(storeName, mode, fn) {
+        if (!state.dbOk || !idb) return Promise.resolve(null);
+        return new Promise((resolve) => {
+          try {
+            const tx = idb.transaction(storeName, mode);
+            const store = tx.objectStore(storeName);
+            const req = fn(store);
+            if (!req) { resolve(null); return; }
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+          } catch (_) {
+            resolve(null);
+          }
+        });
+      }
+
+      async function saveAppState() {
+        if (!state.dbOk) return;
+        const filtersObj = {};
+        for (const [k, s] of Object.entries(state.excelFilters)) filtersObj[k] = Array.from(s);
+        await dbTx('appState', 'readwrite', (st) => st.put({
+          key: 'main',
+          activeDocId: state.activeDocId,
+          lastPage: state.currentPage,
+          lastQuery: $('searchInput').value || '',
+          ocrSettings: state.settings,
+          manualRowEdits: state.manualEdits,
+          customRows: state.customRows,
+          activeFilters: filtersObj,
+          visibleCols: Array.from(state.visibleCols),
+        }));
+      }
+
+      async function loadAppState() {
+        const res = await dbTx('appState', 'readonly', (st) => st.get('main'));
+        return res || null;
+      }
+
+      // Checkpoint OCR per halaman ke store `pages`
+      async function savePageCheckpoint(page) {
+        if (!state.dbOk || !state.activeDocId) return;
+        await dbTx('pages', 'readwrite', (st) => st.put({
+          docId: state.activeDocId,
+          pageNum: page.pageNum,
+          status: page.ocrDone ? (page.isScan ? 'done' : 'digital') : 'pending',
+          rawText: page.rawText || '',
+          words: page.words || [],
+          lines: page.lines || [],
+          processedAt: Date.now(),
+        }));
+        updateStorageUI();
+      }
+
+      async function loadDocPagesMeta(docId) {
+        if (!state.dbOk) return [];
+        const all = await dbTx('pages', 'readonly', (st) => st.getAll());
+        return (all || []).filter((p) => p.docId === docId);
+      }
+
+      async function listSavedDocs() {
+        const docs = await dbTx('documents', 'readonly', (st) => st.getAll());
+        return (docs || []).sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+      }
+
+      async function deleteDocument(docId) {
+        if (!state.dbOk) return;
+        await dbTx('documents', 'readwrite', (st) => st.delete(docId));
+        const pages = await loadDocPagesMeta(docId);
+        for (const p of pages) {
+          await dbTx('pages', 'readwrite', (st) => st.delete([docId, p.pageNum]));
+        }
+        if (state.activeDocId === docId) {
+          await resetDocumentUI();
+          state.activeDocId = null;
+          await saveAppState();
+        }
+        toast('Dokumen dihapus dari perangkat.');
+        updateStorageUI();
+      }
+
+      async function updateStorageUI() {
+        const docs = await listSavedDocs();
+        $('storageDocCount').textContent = docs.length;
+        if (navigator.storage && navigator.storage.estimate) {
+          try {
+            const est = await navigator.storage.estimate();
+            const mb = ((est.usage || 0) / (1024 * 1024)).toFixed(2);
+            $('storageUsage').textContent = mb + ' MB';
+          } catch (_) {}
+        }
+        const wrap = $('savedDocsList');
+        wrap.innerHTML = '';
+        if (!docs.length) {
+          wrap.innerHTML = '<div style="text-align:center;color:var(--text-muted);font-size:13px;padding:24px 8px">Belum ada dokumen tersimpan offline.</div>';
+          return;
+        }
+        for (const d of docs) {
+          const card = document.createElement('div');
+          card.className = 'doc-item' + (d.id === state.activeDocId ? ' active' : '');
+          const sizeKb = d.size ? (d.size / 1024).toFixed(0) + ' KB' : (d.isSample ? 'Sample' : '-');
+          card.innerHTML = `
+            <div class="doc-item-title">${escapeHtml(d.name)}</div>
+            <div class="doc-item-meta">
+              <span>${d.pageCount} halaman</span>
+              <span>${sizeKb}</span>
+              <span>${d.id === state.activeDocId ? 'Aktif' : 'Tersimpan'}</span>
+            </div>
+            <div class="doc-item-actions">
+              <button class="btn btn-primary btn-sm" data-open="${d.id}" type="button">Buka</button>
+              <button class="btn btn-danger btn-sm" data-del="${d.id}" type="button">Hapus</button>
+            </div>
+          `;
+          card.querySelector('[data-open]').addEventListener('click', () => restoreDocumentById(d.id));
+          card.querySelector('[data-del]').addEventListener('click', () => deleteDocument(d.id));
+          wrap.appendChild(card);
+        }
+      }
+
+      // ============================================================
+      // 3. NORMALISASI & FUZZY MATCHING
+      // ============================================================
+      function normalizeToken(str) {
+        let s = String(str ?? '');
+        if (!state.settings.matchCase) s = s.toUpperCase();
+        s = s.replace(/[–—_]/g, '-');
+        if (state.settings.ignoreDash) s = s.replace(/[\s\-]+/g, '');
+        if (state.settings.fuzzy) {
+          s = s.replace(/[OQD]/g, '0').replace(/[ILl|!]/g, '1').replace(/Z/g, '2').replace(/S/g, '5').replace(/G/g, '6').replace(/B/g, '8');
+        }
+        return s;
+      }
+      function cleanAlphaNum(s) { return String(s ?? '').replace(/[^A-Za-z0-9]/g, ''); }
+      function levenshtein(a, b) {
+        if (a === b) return 0;
+        const m = a.length, n = b.length;
+        if (!m) return n;
+        if (!n) return m;
+        let prev = Array.from({ length: n + 1 }, (_, i) => i);
+        let curr = new Array(n + 1);
+        for (let i = 1; i <= m; i++) {
+          curr[0] = i;
+          for (let j = 1; j <= n; j++) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+          }
+          [prev, curr] = [curr, prev];
+        }
+        return prev[n];
+      }
+
+      // ============================================================
+      // 4. PREPROCESSING GAMBAR OCR
+      // ============================================================
+      function preprocessCanvas(srcCanvas, removeGrid) {
+        const w = srcCanvas.width, h = srcCanvas.height;
+        const out = document.createElement('canvas');
+        out.width = w; out.height = h;
+        const ctx = out.getContext('2d', { willReadFrequently: true });
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(srcCanvas, 0, 0, w, h);
+
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const data = imgData.data;
+        const n = w * h;
+        const gray = new Uint8Array(n);
+        const hist = new Uint32Array(256);
+
+        for (let i = 0, p = 0; i < n; i++, p += 4) {
+          const g = Math.round(0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2]);
+          gray[i] = g;
+          hist[g]++;
+        }
+
+        let acc = 0, p2 = 0, p98 = 255;
+        const lo = Math.floor(n * 0.02), hi = Math.floor(n * 0.98);
+        for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= lo) { p2 = i; break; } }
+        acc = 0;
+        for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= hi) { p98 = i; break; } }
+        const span = Math.max(10, p98 - p2);
+        const sharp = new Uint8Array(n);
+        for (let i = 0; i < n; i++) {
+          let v = ((gray[i] - p2) * 255) / span;
+          v = v < 0 ? 0 : v > 215 ? 255 : Math.round(v);
+          sharp[i] = v;
+        }
+
+        if (removeGrid) {
+          const dark = 175, minH = Math.floor(w * 0.14), minV = Math.floor(h * 0.12);
+          const mask = new Uint8Array(n);
+          for (let y = 0; y < h; y++) {
+            const row = y * w;
+            let x = 0;
+            while (x < w) {
+              if (sharp[row + x] < dark) {
+                const start = x; let gap = 0;
+                while (x < w) { if (sharp[row + x] < dark) gap = 0; else if (++gap > 2) break; x++; }
+                const end = x - gap;
+                if (end - start >= minH) {
+                  for (let k = start; k < end; k++) {
+                    mask[row + k] = 1;
+                    if (y > 0) mask[row - w + k] = 1;
+                    if (y < h - 1) mask[row + w + k] = 1;
+                  }
+                }
+              } else x++;
+            }
+          }
+          for (let x = 0; x < w; x++) {
+            let y = 0;
+            while (y < h) {
+              if (sharp[y * w + x] < dark) {
+                const start = y; let gap = 0;
+                while (y < h) { if (sharp[y * w + x] < dark) gap = 0; else if (++gap > 2) break; y++; }
+                const end = y - gap;
+                if (end - start >= minV) {
+                  for (let k = start; k < end; k++) {
+                    const idx = k * w + x;
+                    mask[idx] = 1;
+                    if (x > 0) mask[idx - 1] = 1;
+                    if (x < w - 1) mask[idx + 1] = 1;
+                  }
+                }
+              } else y++;
+            }
+          }
+          for (let i = 0; i < n; i++) if (mask[i]) sharp[i] = 255;
+        }
+
+        for (let i = 0, p = 0; i < n; i++, p += 4) {
+          const v = sharp[i];
+          data[p] = v; data[p + 1] = v; data[p + 2] = v; data[p + 3] = 255;
+        }
+        ctx.putImageData(imgData, 0, 0);
+        return out;
+      }
+
+      // ============================================================
+      // 5. CONTOH SCAN 2 HALAMAN KOHLER (HEADER RAPI TANPA TUMPUK)
+      // ============================================================
+      function createSampleScanCanvas(pageNum) {
+        const w = 1320, h = 900;
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+
+        ctx.fillStyle = '#fafaf8';
+        ctx.fillRect(0, 0, w, h);
+
+        // Bintik scan tipis
+        ctx.fillStyle = 'rgba(0,0,0,0.05)';
+        let seed = pageNum * 7919;
+        const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+        for (let i = 0; i < 380; i++) ctx.fillRect(rnd() * w, rnd() * h, 1.3, 1.3);
+
+        ctx.fillStyle = '#111111';
+        ctx.strokeStyle = '#333333';
+
+        // Brand kiri & judul kanan
+        ctx.font = 'bold 42px Arial, Helvetica, sans-serif';
+        ctx.fillText('KOHLER', 52, 74);
+        ctx.font = 'bold 21px Arial, Helvetica, sans-serif';
+        ctx.fillText('CONSOLIDATED PACKING LIST', 908, 48);
+
+        // Ship From terpisah di sisi kiri (tidak bertumpuk dengan kotak)
+        ctx.font = 'bold 14px monospace';
+        ctx.fillText('Ship From:', 52, 114);
+        ctx.font = '13.5px monospace';
+        ctx.fillText('Greenland International Industrial', 52, 136);
+        ctx.fillText('Center (GIIC), Kab. Bekasi, Indonesia', 52, 156);
+
+        // Kotak info kanan rapi dengan jarak kolom lega
+        const bx = 560, by = 64, bw = 708, bh = 96;
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(bx, by, bw, bh);
+        ctx.beginPath();
+        ctx.moveTo(bx, by + 48); ctx.lineTo(bx + bw, by + 48);
+        ctx.moveTo(bx + 230, by); ctx.lineTo(bx + 230, by + bh);
+        ctx.moveTo(bx + 510, by); ctx.lineTo(bx + 510, by + bh);
+        ctx.stroke();
+
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText('Carrier', bx + 12, by + 20);
+        ctx.fillText('Pro. No.', bx + 242, by + 20);
+        ctx.fillText('Page', bx + 522, by + 20);
+        ctx.font = '14px monospace';
+        ctx.fillText('-', bx + 12, by + 39);
+        ctx.fillText('-', bx + 242, by + 39);
+        ctx.fillText(`Page: ${pageNum}`, bx + 522, by + 39);
+
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText('Shipped Via', bx + 12, by + 67);
+        ctx.fillText('Shipment No./Leg', bx + 242, by + 67);
+        ctx.fillText('Print Date', bx + 522, by + 67);
+        ctx.font = '13.5px monospace';
+        ctx.fillText('TL - Full TL', bx + 12, by + 87);
+        ctx.fillText('57947005 / 1', bx + 242, by + 87);
+        ctx.fillText('12/26/2026', bx + 522, by + 87);
+
+        // Alamat Ship To / Sold To
+        ctx.font = 'bold 14px monospace';
+        ctx.fillText('Ship To:', 52, 206);
+        ctx.fillText('Sold To: 1189291', 560, 206);
+        ctx.font = '13.5px monospace';
+        ctx.fillText('PT Koneksi Niaga Solusindo', 52, 228);
+        ctx.fillText('Jl. Grand Boulevard, BSD Green Office Park', 52, 248);
+        ctx.fillText('15345 TANGERANG, INDONESIA', 52, 268);
+
+        ctx.fillText('PT Koneksi Niaga Solusindo', 560, 228);
+        ctx.fillText('Jl. Grand Boulevard, BSD Green Office', 560, 248);
+        ctx.fillText('15345 TANGERANG', 560, 268);
+
+        // Tabel Packing List
+        const tx = 52, ty = 304, tw = 1216, th = 480;
+        const cols = [0, 390, 500, 620, 678, 790, 915, 1100, tw];
+        ctx.fillStyle = '#e5e7eb';
+        ctx.fillRect(tx, ty, tw, 48);
+        ctx.strokeStyle = '#333333';
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(tx, ty, tw, th);
+        ctx.beginPath();
+        ctx.moveTo(tx, ty + 48); ctx.lineTo(tx + tw, ty + 48);
+        for (let i = 1; i < cols.length - 1; i++) {
+          ctx.moveTo(tx + cols[i], ty);
+          ctx.lineTo(tx + cols[i], ty + th);
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = '#111111';
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText('Material        UPC/Cust. Mat. No.', tx + 10, ty + 29);
+        ctx.fillText('Order Qty', tx + cols[1] + 16, ty + 20);
+        ctx.fillText('(EAM)', tx + cols[1] + 30, ty + 38);
+        ctx.fillText('Delivery Qty', tx + cols[2] + 12, ty + 20);
+        ctx.fillText('(EAM)', tx + cols[2] + 36, ty + 38);
+        ctx.fillText('Ctn', tx + cols[3] + 14, ty + 29);
+        ctx.fillText('Weight', tx + cols[4] + 28, ty + 20);
+        ctx.fillText('(KG)', tx + cols[4] + 34, ty + 38);
+        ctx.fillText('Volume', tx + cols[5] + 32, ty + 20);
+        ctx.fillText('(Cu. meters)', tx + cols[5] + 14, ty + 38);
+        ctx.fillText('Customer P.O.', tx + cols[6] + 24, ty + 29);
+        ctx.fillText('Sales Order', tx + cols[7] + 12, ty + 29);
+
+        const rows = pageNum === 1
+          ? [
+              { mat: '31803T-4-CP', desc: 'ATOM 3 WAY SHOWER COLUMN STREAMLINE', ord: '5', del: '5', wt: '29.8', vol: '0.205', po: 'PO/KNS/2026/0000269', so: '1032021390' },
+              { mat: '31803T-4-CP', desc: 'ATOM 3 WAY SHOWER COLUMN STREAMLINE', ord: '10', del: '10', wt: '59.6', vol: '0.410', po: 'PO/KNS/2026/0000271', so: '1032038082' },
+            ]
+          : [
+              { mat: '31803T-4-CP', desc: 'ATOM 3 WAY SHOWER COLUMN STREAMLINE', ord: '8', del: '8', wt: '47.7', vol: '0.328', po: 'PO/KNS/2026/0000305', so: '1032044112' },
+              { mat: 'K-26345T-4-CP', desc: 'ANTHEM TWO-OUTLET THERMOSTATIC VALVE', ord: '4', del: '4', wt: '14.2', vol: '0.095', po: 'PO/KNS/2026/0000309', so: '1032044150' },
+              { mat: 'K-99012T-CP', desc: 'MODERNLIFE HANDSHOWER KIT CHROME', ord: '6', del: '6', wt: '11.4', vol: '0.072', po: 'PO/KNS/2026/0000315', so: '1032044210' },
+            ];
+
+        let ry = ty + 96;
+        for (const r of rows) {
+          ctx.font = 'bold 16.5px monospace';
+          ctx.fillText(r.mat, tx + 14, ry);
+          ctx.font = '13.5px monospace';
+          ctx.fillText(r.desc, tx + 14, ry + 26);
+
+          ctx.font = '16px monospace';
+          ctx.fillText(r.ord, tx + cols[1] + 44, ry);
+          ctx.fillText(r.del, tx + cols[2] + 48, ry);
+          ctx.fillText('✓', tx + cols[3] + 20, ry);
+          ctx.fillText(r.wt, tx + cols[4] + 32, ry);
+          ctx.fillText(r.vol, tx + cols[5] + 34, ry);
+          ctx.font = '14px monospace';
+          ctx.fillText(r.po, tx + cols[6] + 10, ry);
+          ctx.fillText(r.so, tx + cols[7] + 10, ry);
+          ry += 108;
+        }
+
+        ctx.font = 'bold 15px monospace';
+        const totQty = pageNum === 1 ? '15' : '18';
+        const totWt = pageNum === 1 ? '89.4' : '73.3';
+        const totVol = pageNum === 1 ? '0.615' : '0.495';
+        ctx.fillText('Totals:', tx + 32, ty + th - 18);
+        ctx.fillText(totQty, tx + cols[2] + 42, ty + th - 18);
+        ctx.fillText(totWt, tx + cols[4] + 28, ty + th - 18);
+        ctx.fillText(totVol, tx + cols[5] + 28, ty + th - 18);
+
+        return c;
+      }
+
+      // ============================================================
+      // 6. MANAJEMEN DOKUMEN, SIMPAN KE INDEXEDDB & AUTO-RESTORE
+      // ============================================================
+      async function resetDocumentUI() {
+        state.ocrCancel = true;
+        await terminateWorker();
+        state.ocrRunning = false;
+        state.ocrCancel = false;
+        state.pages = [];
+        state.matches = [];
+        state.activeMatchIdx = -1;
+        state.currentPage = 1;
+        toggleCropMode(false);
+        $('viewer').querySelectorAll('.page-card').forEach((el) => el.remove());
+        $('welcomeScreen').style.display = '';
+        $('resultsList').innerHTML = '';
+        $('recognizeCard').style.display = 'none';
+        $('ocrReadyCard').style.display = 'none';
+        $('progressCard').style.display = 'none';
+        updateHeaderNav();
+      }
+
+      async function loadDemoScan() {
+        await resetDocumentUI();
+        const docId = 'sample_kohler_2p';
+        state.activeDocId = docId;
+        state.activeDocName = 'KOHLER Consolidated Packing List (Contoh)';
+        $('welcomeScreen').style.display = 'none';
+
+        if (state.dbOk) {
+          await dbTx('documents', 'readwrite', (st) => st.put({
+            id: docId,
+            name: state.activeDocName,
+            mimeType: 'application/x-sample',
+            size: 0,
+            pageCount: 2,
+            isSample: true,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          }));
+        }
+
+        const savedPages = await loadDocPagesMeta(docId);
+        const map = new Map(savedPages.map((p) => [p.pageNum, p]));
+
+        for (let i = 1; i <= 2; i++) {
+          const src = createSampleScanCanvas(i);
+          const sv = map.get(i);
+          const pageObj = addPageObject({
+            pageNum: i,
+            width: src.width,
+            height: src.height,
+            sourceCanvas: src,
+            pdfPage: null,
+            isScan: true,
+            ocrDone: !!(sv && sv.status === 'done'),
+            words: (sv && sv.words) || [],
+            lines: (sv && sv.lines) || [],
+            rawText: (sv && sv.rawText) || '',
+          });
+          if (pageObj.ocrDone) renderTextLayer(pageObj);
+        }
+
+        fitZoom();
+        updateHeaderNav();
+        updateScanPanels();
+        parseExcelFromAllPages();
+        if (!$('searchInput').value) $('searchInput').value = '31803T-4-CP';
+        $('btnClearSearch').style.display = $('searchInput').value ? 'flex' : 'none';
+        await saveAppState();
+        updateStorageUI();
+        if (state.pages.every((p) => p.ocrDone)) runSearch('all');
+        toast('Contoh scan KOHLER siap. Klik "Recognize Now"!', 3200);
+      }
+
+      async function handleUploadFile(file) {
+        if (!file) return;
+        const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+        const buf = await file.arrayBuffer();
+        const docId = 'doc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+
+        await resetDocumentUI();
+        state.activeDocId = docId;
+        state.activeDocName = file.name;
+        state.manualEdits = {};
+        state.customRows = [];
+        state.excelFilters = {};
+        $('welcomeScreen').style.display = 'none';
+
+        let pageCount = 0;
+        if (isPdf) {
+          pageCount = await renderPdfFromBuffer(buf.slice(0), docId, new Map());
+        } else {
+          pageCount = await renderImageFromBuffer(buf.slice(0), file.type || 'image/jpeg', new Map());
+        }
+
+        if (!pageCount) {
+          $('welcomeScreen').style.display = '';
+          return;
+        }
+
+        if (state.dbOk) {
+          await dbTx('documents', 'readwrite', (st) => st.put({
+            id: docId,
+            name: file.name,
+            mimeType: file.type || (isPdf ? 'application/pdf' : 'image/jpeg'),
+            size: file.size,
+            pageCount,
+            isSample: false,
+            arrayBuffer: buf,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          }));
+        }
+
+        fitZoom();
+        updateHeaderNav();
+        updateScanPanels();
+        parseExcelFromAllPages();
+        await saveAppState();
+        updateStorageUI();
+        toast(`Berhasil memuat & menyimpan ${pageCount} halaman.`);
+      }
+
+      async function restoreDocumentById(docId) {
+        const docMeta = await dbTx('documents', 'readonly', (st) => st.get(docId));
+        if (!docMeta) return false;
+        await resetDocumentUI();
+        state.activeDocId = docMeta.id;
+        state.activeDocName = docMeta.name;
+        $('welcomeScreen').style.display = 'none';
+
+        const savedPages = await loadDocPagesMeta(docId);
+        const map = new Map(savedPages.map((p) => [p.pageNum, p]));
+
+        if (docMeta.isSample) {
+          for (let i = 1; i <= docMeta.pageCount; i++) {
+            const src = createSampleScanCanvas(i);
+            const sv = map.get(i);
+            const pageObj = addPageObject({
+              pageNum: i,
+              width: src.width,
+              height: src.height,
+              sourceCanvas: src,
+              pdfPage: null,
+              isScan: true,
+              ocrDone: !!(sv && sv.status === 'done'),
+              words: (sv && sv.words) || [],
+              lines: (sv && sv.lines) || [],
+              rawText: (sv && sv.rawText) || '',
+            });
+            if (pageObj.ocrDone) renderTextLayer(pageObj);
+          }
+        } else if (docMeta.arrayBuffer) {
+          if (docMeta.mimeType === 'application/pdf' || /\.pdf$/i.test(docMeta.name)) {
+            await renderPdfFromBuffer(docMeta.arrayBuffer.slice(0), docId, map);
+          } else {
+            await renderImageFromBuffer(docMeta.arrayBuffer.slice(0), docMeta.mimeType, map);
+          }
+        } else {
+          toast('Data file asli tidak ditemukan.');
+          return false;
+        }
+
+        fitZoom();
+        updateHeaderNav();
+        updateScanPanels();
+        parseExcelFromAllPages();
+        await saveAppState();
+        updateStorageUI();
+        switchMobileView('doc');
+        return true;
+      }
+
+      async function renderPdfFromBuffer(buf, docId, savedMap) {
+        if (!window.pdfjsLib) {
+          toast('PDF.js gagal dimuat. Periksa koneksi internet.');
+          return 0;
+        }
+        try {
+          const doc = await window.pdfjsLib.getDocument({ data: buf }).promise;
+          for (let p = 1; p <= doc.numPages; p++) {
+            const pdfPage = await doc.getPage(p);
+            const vp = pdfPage.getViewport({ scale: isMobile ? 1.25 : 1.45 });
+            const c = document.createElement('canvas');
+            c.width = Math.round(vp.width);
+            c.height = Math.round(vp.height);
+            await pdfPage.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+
+            const sv = savedMap.get(p);
+            if (sv && (sv.status === 'done' || sv.status === 'digital')) {
+              const pageObj = addPageObject({
+                pageNum: p,
+                width: c.width,
+                height: c.height,
+                sourceCanvas: c,
+                pdfPage,
+                isScan: sv.status === 'done',
+                ocrDone: true,
+                words: sv.words || [],
+                lines: sv.lines || [],
+                rawText: sv.rawText || '',
+              });
+              renderTextLayer(pageObj);
+            } else {
+              const tc = await pdfPage.getTextContent();
+              const words = extractPdfWords(tc, pdfPage.getViewport({ scale: 1 }));
+              const isScan = words.map((w) => w.text).join('').replace(/\s+/g, '').length < 15;
+              const pageObj = addPageObject({
+                pageNum: p,
+                width: c.width,
+                height: c.height,
+                sourceCanvas: c,
+                pdfPage,
+                isScan,
+                ocrDone: !isScan,
+                words: isScan ? [] : words,
+                lines: [],
+                rawText: '',
+              });
+              if (!isScan) {
+                rebuildPageText(pageObj);
+                await savePageCheckpoint(pageObj);
+              }
+            }
+          }
+          return doc.numPages;
+        } catch (err) {
+          toast('Gagal membuka PDF (mungkin terproteksi password/rusak).', 4200);
+          return 0;
+        }
+      }
+
+      async function renderImageFromBuffer(buf, mimeType, savedMap) {
+        const blob = new Blob([buf], { type: mimeType || 'image/jpeg' });
+        const url = URL.createObjectURL(blob);
+        try {
+          const img = await new Promise((res, rej) => {
+            const im = new Image();
+            im.onload = () => res(im);
+            im.onerror = rej;
+            im.src = url;
+          });
+          const maxW = isMobile ? 1400 : 1800;
+          const ratio = img.width > maxW ? maxW / img.width : 1;
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * ratio);
+          c.height = Math.round(img.height * ratio);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+
+          const sv = savedMap.get(1);
+          const pageObj = addPageObject({
+            pageNum: 1,
+            width: c.width,
+            height: c.height,
+            sourceCanvas: c,
+            pdfPage: null,
+            isScan: true,
+            ocrDone: !!(sv && sv.status === 'done'),
+            words: (sv && sv.words) || [],
+            lines: (sv && sv.lines) || [],
+            rawText: (sv && sv.rawText) || '',
+          });
+          if (pageObj.ocrDone) renderTextLayer(pageObj);
+          return 1;
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      }
+
+      function extractPdfWords(textContent, vp) {
+        const out = [];
+        for (const it of (textContent && textContent.items) || []) {
+          const s = String(it.str || '').trim();
+          if (!s) continue;
+          const tx = window.pdfjsLib.Util.transform(vp.transform, it.transform);
+          const x = tx[4], yBottom = tx[5];
+          const h = Math.max(8, Math.hypot(tx[2], tx[3]) || it.height || 10);
+          const totalW = Math.max(4, it.width * vp.scale);
+          const parts = s.split(/\s+/).filter(Boolean);
+          const len = Math.max(1, s.length);
+          let cur = x;
+          for (const part of parts) {
+            const pw = (part.length / len) * totalW;
+            out.push({
+              text: part,
+              x0: Math.max(0, Math.min(1, cur / vp.width)),
+              y0: Math.max(0, Math.min(1, (yBottom - h) / vp.height)),
+              x1: Math.max(0, Math.min(1, (cur + pw) / vp.width)),
+              y1: Math.max(0, Math.min(1, yBottom / vp.height)),
+              conf: 100,
+              lineId: 0,
+            });
+            cur += pw + totalW / len;
+          }
+        }
+        return out;
+      }
+
+      // ============================================================
+      // 7. RENDER HALAMAN & TEXT LAYER
+      // ============================================================
+      function addPageObject(page) {
+        const card = document.createElement('div');
+        card.className = 'page-card';
+        const header = document.createElement('div');
+        header.className = 'page-header';
+        const numLabel = document.createElement('span');
+        numLabel.className = 'page-num-label';
+        const badge = document.createElement('span');
+        badge.className = 'status-badge';
+        header.append(numLabel, badge);
+
+        const surface = document.createElement('div');
+        surface.className = 'page-surface';
+        const canvas = document.createElement('canvas');
+        canvas.className = 'page-canvas';
+        canvas.width = page.width;
+        canvas.height = page.height;
+        canvas.getContext('2d').drawImage(page.sourceCanvas, 0, 0);
+
+        const hlLayer = document.createElement('div');
+        hlLayer.className = 'highlight-layer';
+        const textLayer = document.createElement('div');
+        textLayer.className = 'text-layer';
+        const cropOverlay = document.createElement('div');
+        cropOverlay.className = 'crop-overlay';
+        const cropRect = document.createElement('div');
+        cropRect.className = 'crop-rect';
+        cropOverlay.appendChild(cropRect);
+
+        surface.append(canvas, hlLayer, textLayer, cropOverlay);
+        card.append(header, surface);
+        $('viewer').appendChild(card);
+
+        page.dom = { card, numLabel, badge, surface, canvas, hlLayer, textLayer, cropOverlay, cropRect };
+        bindCropHandlers(page);
+        state.pages.push(page);
+        refreshPageBadges();
+        return page;
+      }
+
+      function refreshPageBadges() {
+        const total = state.pages.length;
+        for (const p of state.pages) {
+          p.dom.numLabel.textContent = `Hal. ${p.pageNum} / ${total}`;
+          const b = p.dom.badge;
+          if (!p.isScan) { b.className = 'status-badge badge-digital'; b.textContent = 'Digital'; }
+          else if (p.ocrDone) { b.className = 'status-badge badge-ok'; b.textContent = state.dbOk ? 'OCR Selesai • Offline' : 'OCR Selesai'; }
+          else { b.className = 'status-badge badge-scan'; b.textContent = 'Scan • Belum OCR'; }
+        }
+      }
+
+      function buildLinesFromWords(words) {
+        if (!words || !words.length) return [];
+        const sorted = [...words].sort((a, b) => (a.y0 + a.y1) / 2 - (b.y0 + b.y1) / 2);
+        const groups = [];
+        for (const w of sorted) {
+          const cy = (w.y0 + w.y1) / 2;
+          const wh = Math.max(0.008, w.y1 - w.y0);
+          let t = null;
+          for (let i = groups.length - 1; i >= Math.max(0, groups.length - 5); i--) {
+            if (Math.abs(cy - groups[i].cy) <= Math.max(0.011, Math.min(groups[i].h, wh) * 0.72)) { t = groups[i]; break; }
+          }
+          if (t) {
+            t.words.push(w);
+            t.cy = t.words.reduce((s, x) => s + (x.y0 + x.y1) / 2, 0) / t.words.length;
+            t.h = Math.max(t.h, wh);
+          } else groups.push({ cy, h: wh, words: [w] });
+        }
+        groups.sort((a, b) => a.cy - b.cy);
+        return groups.map((g, idx) => {
+          g.words.sort((a, b) => a.x0 - b.x0);
+          g.words.forEach((w) => { w.lineId = idx; });
+          return { lineId: idx, text: g.words.map((w) => w.text).join(' '), words: g.words };
+        });
+      }
+
+      function rebuildPageText(page) {
+        page.lines = buildLinesFromWords(page.words);
+        page.rawText = page.lines.map((l) => l.text).join('\n');
+        renderTextLayer(page);
+      }
+
+      function renderTextLayer(page) {
+        const tl = page.dom.textLayer;
+        tl.innerHTML = '';
+        if (!page.words.length) return;
+        const pw = page.width * state.zoom, ph = page.height * state.zoom;
+        const frag = document.createDocumentFragment();
+        for (const w of page.words) {
+          const sp = document.createElement('span');
+          sp.textContent = w.text + ' ';
+          sp.style.left = w.x0 * 100 + '%';
+          sp.style.top = w.y0 * 100 + '%';
+          const h = Math.max(8, (w.y1 - w.y0) * ph);
+          sp.style.fontSize = h + 'px';
+          sp.style.width = Math.max(2, (w.x1 - w.x0) * pw) + 'px';
+          sp.style.height = h + 'px';
+          frag.appendChild(sp);
+        }
+        tl.appendChild(frag);
+      }
+
+      function applyZoom() {
+        $('zoomLabel').textContent = Math.round(state.zoom * 100) + '%';
+        for (const p of state.pages) {
+          p.dom.surface.style.width = Math.round(p.width * state.zoom) + 'px';
+          p.dom.surface.style.height = Math.round(p.height * state.zoom) + 'px';
+          renderTextLayer(p);
+        }
+      }
+      function fitZoom() {
+        if (!state.pages.length) return;
+        const avail = Math.max(260, $('viewer').clientWidth - 28);
+        state.zoom = Math.max(0.25, Math.min(2.2, avail / state.pages[0].width));
+        applyZoom();
+      }
+      function updateHeaderNav() {
+        const total = state.pages.length;
+        $('pageTotal').textContent = '/ ' + total;
+        $('pageInput').value = total ? state.currentPage : 1;
+        $('pageInput').disabled = total === 0;
+        $('btnPrevPage').disabled = total <= 1 || state.currentPage <= 1;
+        $('btnNextPage').disabled = total <= 1 || state.currentPage >= total;
+        $('btnCropMode').disabled = total === 0;
+      }
+      function goToPage(num) {
+        const n = Math.max(1, Math.min(state.pages.length, Number(num) || 1));
+        state.currentPage = n;
+        updateHeaderNav();
+        const p = state.pages[n - 1];
+        if (p) p.dom.card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        saveAppState();
+      }
+
+      function updateScanPanels() {
+        refreshPageBadges();
+        const pending = state.pages.filter((p) => p.isScan && !p.ocrDone);
+        const done = state.pages.filter((p) => p.ocrDone);
+        if (state.ocrRunning) {
+          $('recognizeCard').style.display = 'none';
+          $('ocrReadyCard').style.display = 'none';
+          $('progressCard').style.display = 'flex';
+          $('floatingOcrPill').classList.add('show');
+          return;
+        }
+        $('progressCard').style.display = 'none';
+        $('floatingOcrPill').classList.remove('show');
+        if (pending.length > 0) {
+          $('recognizeCard').style.display = 'flex';
+          if (done.length > 0) {
+            $('scanCountTitle').textContent = `${done.length}/${state.pages.length} Hal selesai`;
+            $('btnRecognizeNow').textContent = `Lanjutkan OCR (${done.length}/${state.pages.length} Hal)`;
+          } else {
+            $('scanCountTitle').textContent = `${pending.length} halaman scan terdeteksi`;
+            $('btnRecognizeNow').textContent = 'Recognize Now';
+          }
+          $('ocrReadyCard').style.display = done.length ? 'flex' : 'none';
+        } else {
+          $('recognizeCard').style.display = 'none';
+          $('ocrReadyCard').style.display = state.pages.length ? 'flex' : 'none';
+          $('ocrReadyLabel').textContent = state.dbOk ? `Tersimpan Offline (${done.length}/${state.pages.length} Hal)` : `OCR Siap (${done.length} Hal)`;
+        }
+      }
+
+      // ============================================================
+      // 8. QUEUE OCR CHECKPOINT (SATU REUSABLE WORKER + RAM GUARD)
+      // ============================================================
+      async function terminateWorker() {
+        if (state.worker) {
+          try { await state.worker.terminate(); } catch (_) {}
+          state.worker = null;
+        }
+      }
+
+      function extractWordsFromTesseract(data, w, h) {
+        let raw = [];
+        if (Array.isArray(data.words) && data.words.length) raw = data.words;
+        else if (Array.isArray(data.blocks)) {
+          for (const b of data.blocks) for (const p of (b.paragraphs || [])) for (const l of (p.lines || [])) for (const wd of (l.words || [])) raw.push(wd);
+        }
+        return raw.filter((x) => x && x.text && x.text.trim() && x.bbox).map((x) => ({
+          text: x.text.trim(),
+          x0: Math.max(0, Math.min(1, x.bbox.x0 / w)),
+          y0: Math.max(0, Math.min(1, x.bbox.y0 / h)),
+          x1: Math.max(0, Math.min(1, x.bbox.x1 / w)),
+          y1: Math.max(0, Math.min(1, x.bbox.y1 / h)),
+          conf: Math.round(x.confidence || 0),
+          lineId: 0,
+        }));
+      }
+
+      async function renderPageForOcr(page, reqScale) {
+        let baseW = page.sourceCanvas.width, baseH = page.sourceCanvas.height;
+        const maxScaleByPixels = Math.sqrt(MAX_OCR_PIXELS / Math.max(1, baseW * baseH));
+        const sc = Math.max(1, Math.min(reqScale, maxScaleByPixels));
+        const out = document.createElement('canvas');
+        if (page.pdfPage) {
+          const vp1 = page.pdfPage.getViewport({ scale: 1 });
+          const maxPdf = Math.sqrt(MAX_OCR_PIXELS / Math.max(1, vp1.width * vp1.height));
+          const vp = page.pdfPage.getViewport({ scale: Math.min(reqScale, maxPdf) });
+          out.width = Math.round(vp.width);
+          out.height = Math.round(vp.height);
+          await page.pdfPage.render({ canvasContext: out.getContext('2d'), viewport: vp }).promise;
+          return out;
+        }
+        out.width = Math.round(baseW * sc);
+        out.height = Math.round(baseH * sc);
+        out.getContext('2d').drawImage(page.sourceCanvas, 0, 0, out.width, out.height);
+        return out;
+      }
+
+      async function runOcrForPages(targetPages) {
+        if (!targetPages.length) return;
+        if (!window.Tesseract || !window.Tesseract.createWorker) {
+          toast('Tesseract.js gagal dimuat. Gunakan "Lihat Teks / Paste".', 4500);
+          return;
+        }
+
+        state.ocrRunning = true;
+        state.ocrCancel = false;
+        updateScanPanels();
+
+        let curIdx = 0;
+        const total = targetPages.length;
+        try {
+          if (!state.worker) {
+            state.worker = await window.Tesseract.createWorker(state.settings.lang, 1, {
+              logger: (m) => {
+                if (!state.ocrRunning || m.status !== 'recognizing text') return;
+                const pct = Math.round(((curIdx + (m.progress || 0)) / total) * 100);
+                $('progFill').style.width = pct + '%';
+                $('progPct').textContent = pct + '%';
+                $('floatingOcrText').textContent = `OCR ${pct}%`;
+                $('progStage').textContent = `Mengenali teks... (${Math.round((m.progress || 0) * 100)}%)`;
+              },
+            });
+          }
+          await state.worker.setParameters({
+            tessedit_pageseg_mode: String(state.settings.psm),
+            preserve_interword_spaces: '1',
+            user_defined_dpi: '300',
+          });
+
+          for (let i = 0; i < total; i++) {
+            if (state.ocrCancel) break;
+            curIdx = i;
+            const page = targetPages[i];
+            $('progPage').textContent = `Hal. ${page.pageNum} (${i + 1}/${total})`;
+            $('progStage').textContent = 'Pra-pemrosesan gambar...';
+
+            const rawC = await renderPageForOcr(page, Number(state.settings.scale) || 2.0);
+            const pre = preprocessCanvas(rawC, !!state.settings.removeGrid);
+            rawC.width = 1; rawC.height = 1; // Bebaskan RAM canvas sementara
+
+            const res = await state.worker.recognize(pre);
+            const words = extractWordsFromTesseract(res.data || {}, pre.width, pre.height);
+            pre.width = 1; pre.height = 1; // Bebaskan RAM canvas sementara
+
+            page.words = words;
+            page.ocrDone = true;
+            rebuildPageText(page);
+            refreshPageBadges();
+            await savePageCheckpoint(page); // CHECKPOINT LANGSUNG KE INDEXEDDB
+            await new Promise((r) => setTimeout(r, 60)); // Yield agar layar Android tetap responsif
+          }
+
+          if (!state.ocrCancel) {
+            parseExcelFromAllPages();
+            if ($('searchInput').value.trim()) runSearch('all');
+            toast('OCR selesai & tersimpan offline!');
+          } else {
+            toast('OCR dijeda. Progres halaman sebelumnya sudah tersimpan.');
+          }
+        } catch (err) {
+          console.error(err);
+          toast('Terjadi kendala OCR. Coba turunkan Resolusi OCR atau gunakan Paste Manual.', 4500);
+        } finally {
+          state.ocrRunning = false;
+          await terminateWorker();
+          updateScanPanels();
+        }
+      }
+
+      // ============================================================
+      // 9. CROP OCR SENTUH (POINTER EVENTS)
+      // ============================================================
+      function toggleCropMode(force) {
+        const next = typeof force === 'boolean' ? force : !state.cropMode;
+        state.cropMode = next;
+        $('viewer').classList.toggle('crop-mode', next);
+        $('btnCropMode').classList.toggle('btn-active', next);
+        $('cropBanner').classList.toggle('show', next);
+        if (next) switchMobileView('doc');
+      }
+
+      function bindCropHandlers(page) {
+        const ov = page.dom.cropOverlay;
+        const rect = page.dom.cropRect;
+        let down = false, sx = 0, sy = 0;
+        const getPt = (e) => {
+          const r = ov.getBoundingClientRect();
+          return { x: Math.max(0, Math.min(r.width, e.clientX - r.left)), y: Math.max(0, Math.min(r.height, e.clientY - r.top)), w: r.width, h: r.height };
+        };
+        ov.addEventListener('pointerdown', (e) => {
+          if (!state.cropMode) return;
+          ov.setPointerCapture(e.pointerId);
+          const p = getPt(e); down = true; sx = p.x; sy = p.y;
+          rect.style.display = 'block';
+          rect.style.left = sx + 'px'; rect.style.top = sy + 'px';
+          rect.style.width = '0px'; rect.style.height = '0px';
+        });
+        ov.addEventListener('pointermove', (e) => {
+          if (!down) return;
+          const p = getPt(e);
+          rect.style.left = Math.min(sx, p.x) + 'px';
+          rect.style.top = Math.min(sy, p.y) + 'px';
+          rect.style.width = Math.abs(p.x - sx) + 'px';
+          rect.style.height = Math.abs(p.y - sy) + 'px';
+        });
+        ov.addEventListener('pointerup', async (e) => {
+          if (!down) return;
+          down = false;
+          const p = getPt(e);
+          rect.style.display = 'none';
+          const x0 = Math.min(sx, p.x) / p.w, y0 = Math.min(sy, p.y) / p.h;
+          const x1 = Math.max(sx, p.x) / p.w, y1 = Math.max(sy, p.y) / p.h;
+          if (x1 - x0 < 0.015 || y1 - y0 < 0.01) return;
+          await runCropOcr(page, x0, y0, x1, y1);
+        });
+      }
+
+      async function runCropOcr(page, nx0, ny0, nx1, ny1) {
+        if (!window.Tesseract) { toast('Tesseract.js belum tersedia.'); return; }
+        toggleCropMode(false);
+        toast('Memproses Crop OCR...');
+        const sx = Math.floor(nx0 * page.sourceCanvas.width);
+        const sy = Math.floor(ny0 * page.sourceCanvas.height);
+        const sw = Math.max(10, Math.floor((nx1 - nx0) * page.sourceCanvas.width));
+        const sh = Math.max(10, Math.floor((ny1 - ny0) * page.sourceCanvas.height));
+        const cut = document.createElement('canvas');
+        cut.width = Math.round(sw * 3.2); cut.height = Math.round(sh * 3.2);
+        cut.getContext('2d').drawImage(page.sourceCanvas, sx, sy, sw, sh, 0, 0, cut.width, cut.height);
+        const pre = preprocessCanvas(cut, false);
+        let w = null;
+        try {
+          w = await window.Tesseract.createWorker(state.settings.lang, 1);
+          await w.setParameters({ tessedit_pageseg_mode: '6' });
+          const res = await w.recognize(pre);
+          const txt = (res.data && res.data.text ? res.data.text : '').trim();
+          $('cropPreviewImg').src = cut.toDataURL('image/png');
+          $('cropResultText').value = txt || '(Tidak ada teks terdeteksi)';
+          $('cropResultModal').classList.add('open');
+        } catch (_) {
+          toast('Crop OCR gagal.');
+        } finally {
+          cut.width = 1; cut.height = 1; pre.width = 1; pre.height = 1;
+          if (w) try { await w.terminate(); } catch (_) {}
+        }
+      }
+
+      // ============================================================
+      // 10. PENCARIAN & HIGHLIGHT
+      // ============================================================
+      function computeMatches(qRaw) {
+        const q = String(qRaw || '').trim();
+        if (!q) return [];
+        const qNorm = normalizeToken(q);
+        const qComp = cleanAlphaNum(qNorm);
+        const out = [];
+        for (const page of state.pages) {
+          for (const line of page.lines) {
+            const ws = line.words;
+            let i = 0;
+            while (i < ws.length) {
+              let found = null;
+              for (let len = 1; len <= Math.min(5, ws.length - i); len++) {
+                const slice = ws.slice(i, i + len);
+                const joined = slice.map((w) => w.text).join(len > 1 ? ' ' : '');
+                const jn = normalizeToken(joined), jc = cleanAlphaNum(jn);
+                if (jn === qNorm || (qComp.length >= 2 && jc === qComp) || (len === 1 && jn.includes(qNorm) && qNorm.length >= 2)) {
+                  found = { len, fuzzy: !joined.toUpperCase().includes(q.toUpperCase()) };
+                  break;
+                }
+                if (state.settings.fuzzy && qComp.length >= 5 && Math.abs(jc.length - qComp.length) <= 2) {
+                  if (levenshtein(jc, qComp) <= (qComp.length >= 9 ? 2 : 1)) {
+                    found = { len, fuzzy: true };
+                    break;
+                  }
+                }
+              }
+              if (found) {
+                const mw = ws.slice(i, i + found.len);
+                out.push({ pageNum: page.pageNum, words: mw, matchedText: mw.map((w) => w.text).join(' '), snippet: line.text, fuzzy: found.fuzzy });
+                i += found.len;
+              } else i++;
+            }
+          }
+        }
+        return out;
+      }
+
+      function renderHighlights() {
+        for (const p of state.pages) p.dom.hlLayer.innerHTML = '';
+        state.matches.forEach((m, idx) => {
+          const page = state.pages[m.pageNum - 1];
+          if (!page) return;
+          const x0 = Math.min(...m.words.map((w) => w.x0));
+          const y0 = Math.min(...m.words.map((w) => w.y0));
+          const x1 = Math.max(...m.words.map((w) => w.x1));
+          const y1 = Math.max(...m.words.map((w) => w.y1));
+          const box = document.createElement('div');
+          box.className = 'hl-box' + (idx === state.activeMatchIdx ? ' active' : '');
+          box.style.left = Math.max(0, x0 * 100 - 0.3) + '%';
+          box.style.top = Math.max(0, y0 * 100 - 0.25) + '%';
+          box.style.width = Math.min(100, (x1 - x0) * 100 + 0.6) + '%';
+          box.style.height = Math.min(100, (y1 - y0) * 100 + 0.5) + '%';
+          page.dom.hlLayer.appendChild(box);
+        });
+      }
+
+      function scrollToMatch(idx, switchToDoc = false) {
+        if (idx < 0 || idx >= state.matches.length) return;
+        state.activeMatchIdx = idx;
+        if (switchToDoc) switchMobileView('doc');
+        renderHighlights();
+        const m = state.matches[idx];
+        state.currentPage = m.pageNum;
+        updateHeaderNav();
+        const p = state.pages[m.pageNum - 1];
+        if (p) {
+          setTimeout(() => {
+            const box = p.dom.hlLayer.querySelector('.hl-box.active');
+            (box || p.dom.card).scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+          }, 50);
+        }
+        $('matchCounter').textContent = `${idx + 1} dari ${state.matches.length} cocok`;
+        $('resultsList').querySelectorAll('.result-item').forEach((el, i) => el.classList.toggle('active', i === idx));
+      }
+
+      function renderResultsList() {
+        const list = $('resultsList');
+        list.innerHTML = '';
+        state.matches.forEach((m, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'result-item' + (idx === state.activeMatchIdx ? ' active' : '');
+          const s = escapeHtml(m.snippet), h = escapeHtml(m.matchedText);
+          btn.innerHTML = `
+            <div class="ri-top">
+              <span class="ri-page">Hal. ${m.pageNum}</span>
+              <span class="${m.fuzzy ? 'ri-kind-fuzzy' : 'ri-kind-exact'}">${m.fuzzy ? 'Mirip OCR' : 'Exact'}</span>
+            </div>
+            <div class="ri-snippet">${h ? s.replace(h, `<mark>${h}</mark>`) : s}</div>
+          `;
+          btn.addEventListener('click', () => scrollToMatch(idx, isMobile));
+          list.appendChild(btn);
+        });
+      }
+
+      function runSearch(mode = 'all') {
+        const q = $('searchInput').value.trim();
+        $('fuzzyIndicator').textContent = state.settings.fuzzy ? 'Fuzzy ON' : 'Exact';
+        saveAppState();
+        if (!q) {
+          state.matches = []; state.activeMatchIdx = -1;
+          renderHighlights(); renderResultsList();
+          $('matchCounter').textContent = state.pages.length ? 'Ketik kata untuk mencari' : 'Belum ada dokumen';
+          return;
+        }
+        state.matches = computeMatches(q);
+        if (!state.matches.length) {
+          state.activeMatchIdx = -1; renderHighlights(); renderResultsList();
+          $('matchCounter').textContent = '0 hasil cocok';
+          return;
+        }
+        renderResultsList();
+        const target = mode === 'next' ? (state.activeMatchIdx + 1) % state.matches.length : mode === 'prev' ? (state.activeMatchIdx - 1 + state.matches.length) % state.matches.length : 0;
+        scrollToMatch(target, false);
+      }
+
+      // ============================================================
+      // 11. PARSER TABEL EXCEL & AUTOFILTER
+      // ============================================================
+      function parseExcelFromAllPages() {
+        const rows = [];
+        const poRe = /P[O0][\/\-][A-Z0-9\/\-]{4,}/i;
+        const matRe = /\b[A-Z0-9]{1,3}-?\d{4,6}[A-Z]-[A-Z0-9]{1,3}(?:-[A-Z0-9]{1,4})?\b/i;
+
+        for (const page of state.pages) {
+          let last = null;
+          for (const line of page.lines) {
+            const txt = line.text.trim();
+            if (/^totals?:/i.test(txt) || /customer\s*p\.?o\.?/i.test(txt)) continue;
+            const mm = txt.match(matRe), pm = txt.match(poRe);
+            if (mm && pm) {
+              const ints = [], decs = []; let so = '';
+              for (const t of txt.split(/\s+/)) {
+                if (/^\d{8,12}$/.test(t)) so = t;
+                else if (/^\d{1,4}$/.test(t)) ints.push(t);
+                else if (/^\d+\.\d{1,4}$/.test(t)) decs.push(t);
+              }
+              const rowId = `${page.pageNum}_${mm[0]}_${pm[0]}`;
+              const base = {
+                _id: rowId,
+                page: String(page.pageNum),
+                material: mm[0].toUpperCase(),
+                description: '',
+                orderQty: ints[0] || '',
+                deliveryQty: ints[1] || ints[0] || '',
+                weight: decs[0] || '',
+                volume: decs[1] || '',
+                customerPO: pm[0].toUpperCase(),
+                salesOrder: so,
+              };
+              const ed = state.manualEdits[rowId];
+              if (ed) Object.assign(base, ed);
+              rows.push(base);
+              last = base;
+            } else if (last && !last.description && !poRe.test(txt) && !matRe.test(txt) && txt.length >= 6 && /[A-Z]{3,}/i.test(txt)) {
+              if (!state.manualEdits[last._id] || !state.manualEdits[last._id].description) {
+                last.description = txt.replace(/[|]/g, '').trim();
+              }
+              last = null;
+            }
+          }
+        }
+        state.excelRows = [...rows, ...state.customRows];
+        renderColToggles();
+        renderExcelTable();
+      }
+
+      function renderColToggles() {
+        const wrap = $('colToggles');
+        wrap.innerHTML = '';
+        for (const c of EXCEL_COLS) {
+          if (c.def) continue;
+          const lbl = document.createElement('label');
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = state.visibleCols.has(c.key);
+          cb.addEventListener('change', () => {
+            if (cb.checked) state.visibleCols.add(c.key);
+            else state.visibleCols.delete(c.key);
+            saveAppState();
+            renderExcelTable();
+          });
+          lbl.append(cb, document.createTextNode(c.label));
+          wrap.appendChild(lbl);
+        }
+      }
+
+      function getFilteredRows() {
+        return state.excelRows.filter((r) => {
+          for (const [k, s] of Object.entries(state.excelFilters)) {
+            if (s && s.size && !s.has(String(r[k] ?? ''))) return false;
+          }
+          return true;
+        });
+      }
+
+      function renderExcelTable() {
+        const cols = EXCEL_COLS.filter((c) => state.visibleCols.has(c.key));
+        const th = $('excelHead'), tb = $('excelBody');
+        th.innerHTML = ''; tb.innerHTML = '';
+
+        const trH = document.createElement('tr');
+        for (const c of cols) {
+          const el = document.createElement('th');
+          el.innerHTML = `<div class="th-inner"><span>${escapeHtml(c.label)}</span><button type="button" class="af-btn ${state.excelFilters[c.key] ? 'filtered' : ''}">▼</button></div>`;
+          el.querySelector('.af-btn').addEventListener('click', (e) => { e.stopPropagation(); openAutoFilter(c, e.currentTarget); });
+          trH.appendChild(el);
+        }
+        th.appendChild(trH);
+
+        const rows = getFilteredRows();
+        $('btnClearFilters').style.display = Object.keys(state.excelFilters).length ? 'inline-flex' : 'none';
+        $('excelFallback').style.display = state.pages.some((p) => p.ocrDone) && !state.excelRows.length ? 'block' : 'none';
+
+        for (const r of rows) {
+          const tr = document.createElement('tr');
+          for (const c of cols) {
+            const td = document.createElement('td');
+            if (c.key === 'page') {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'page-jump-btn';
+              btn.textContent = `Hal. ${r.page}`;
+              btn.addEventListener('click', () => {
+                switchMobileView('doc');
+                goToPage(Number(r.page));
+                if (r.material) { $('searchInput').value = r.material; runSearch('all'); }
+              });
+              td.appendChild(btn);
+            } else {
+              td.textContent = r[c.key] ?? '';
+              td.contentEditable = 'true';
+              td.addEventListener('blur', () => {
+                const v = td.textContent.trim();
+                r[c.key] = v;
+                if (r._id) {
+                  state.manualEdits[r._id] = { ...(state.manualEdits[r._id] || {}), [c.key]: v };
+                }
+                saveAppState();
+                updateExcelKpis();
+              });
+            }
+            tr.appendChild(td);
+          }
+          tb.appendChild(tr);
+        }
+        updateExcelKpis();
+      }
+
+      function updateExcelKpis() {
+        const rows = getFilteredRows();
+        let qty = 0; const mats = new Set(), pos = new Set();
+        for (const r of rows) {
+          const q = parseFloat(String(r.deliveryQty).replace(/,/g, ''));
+          if (!isNaN(q)) qty += q;
+          if (r.material) mats.add(r.material);
+          if (r.customerPO) pos.add(r.customerPO);
+        }
+        $('kpiRows').textContent = rows.length;
+        $('kpiQty').textContent = qty;
+        $('kpiMat').textContent = mats.size;
+        $('kpiPo').textContent = pos.size;
+      }
+
+      function openAutoFilter(col, anchor) {
+        state.activeAfCol = col.key;
+        const pop = $('afPopover');
+        $('afTitle').textContent = 'Filter: ' + col.label;
+        $('afSearch').value = '';
+        const uniques = [...new Set(state.excelRows.map((r) => String(r[col.key] ?? '')))].sort();
+        const cur = state.excelFilters[col.key] || new Set(uniques);
+        const list = $('afList');
+        const draw = (q = '') => {
+          list.innerHTML = '';
+          const fil = uniques.filter((v) => v.toLowerCase().includes(q.toLowerCase()));
+          for (const val of fil) {
+            const lbl = document.createElement('label');
+            const cb = document.createElement('input');
+            cb.type = 'checkbox'; cb.value = val; cb.checked = cur.has(val);
+            lbl.append(cb, document.createTextNode(val || '(Kosong)'));
+            list.appendChild(lbl);
+          }
+        };
+        draw('');
+        $('afSearch').oninput = (e) => draw(e.target.value);
+        $('afAll').onchange = (e) => list.querySelectorAll('input').forEach((cb) => { cb.checked = e.target.checked; });
+        const r = anchor.getBoundingClientRect();
+        pop.style.top = Math.min(window.innerHeight - 330, r.bottom + 6) + 'px';
+        pop.style.left = Math.max(10, Math.min(window.innerWidth - 260, r.left - 180)) + 'px';
+        pop.classList.add('open');
+      }
+
+      function exportXlsx() {
+        const rows = getFilteredRows();
+        if (!rows.length) { toast('Tidak ada data untuk diekspor.'); return; }
+        if (!window.XLSX) { toast('SheetJS tidak tersedia. Gunakan CSV.'); return; }
+        const cols = EXCEL_COLS.filter((c) => state.visibleCols.has(c.key));
+        const ws = window.XLSX.utils.aoa_to_sheet([cols.map((c) => c.label), ...rows.map((r) => cols.map((c) => r[c.key] ?? ''))]);
+        ws['!autofilter'] = { ref: ws['!ref'] };
+        const wb = window.XLSX.utils.book_new();
+        window.XLSX.utils.book_append_sheet(wb, ws, 'Data PDF');
+        window.XLSX.writeFile(wb, 'PDF_Scan_Finder_Export.xlsx');
+      }
+
+      // ============================================================
+      // 12. BACKUP JSON (.json)
+      // ============================================================
+      async function exportBackupJson() {
+        const docs = await listSavedDocs();
+        const pages = await dbTx('pages', 'readonly', (st) => st.getAll()) || [];
+        const payload = {
+          app: 'PDF Scan Finder',
+          exportedAt: new Date().toISOString(),
+          docs: docs.map(({ arrayBuffer, ...rest }) => rest),
+          pages,
+          manualEdits: state.manualEdits,
+          customRows: state.customRows,
+        };
+        const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'PDF_Scan_Finder_Backup.json';
+        a.click();
+        toast('Backup JSON berhasil diunduh.');
+      }
+
+      async function importBackupJson(file) {
+        try {
+          const data = JSON.parse(await file.text());
+          if (Array.isArray(data.pages)) {
+            for (const p of data.pages) await dbTx('pages', 'readwrite', (st) => st.put(p));
+          }
+          if (data.manualEdits) state.manualEdits = { ...state.manualEdits, ...data.manualEdits };
+          if (Array.isArray(data.customRows)) state.customRows = data.customRows;
+          await saveAppState();
+          parseExcelFromAllPages();
+          updateStorageUI();
+          toast('Backup JSON berhasil diimpor.');
+        } catch (_) {
+          toast('File backup tidak valid.');
+        }
+      }
+
+      // ============================================================
+      // 13. NAVIGASI TAB & EVENT LISTENERS
+      // ============================================================
+      function switchDesktopTab(tab) {
+        const map = { find: ['tabBtnFind', 'paneFind'], excel: ['tabBtnExcel', 'paneExcel'], data: ['tabBtnData', 'paneData'] };
+        for (const [k, [b, p]] of Object.entries(map)) {
+          $(b).classList.toggle('active', k === tab);
+          $(p).classList.toggle('active', k === tab);
+        }
+        if (tab === 'excel') parseExcelFromAllPages();
+        if (tab === 'data') updateStorageUI();
+      }
+      function switchMobileView(view) {
+        document.body.dataset.mobileView = view;
+        document.querySelectorAll('.bn-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+        if (view !== 'doc') switchDesktopTab(view);
+      }
+
+      $('tabBtnFind').addEventListener('click', () => switchDesktopTab('find'));
+      $('tabBtnExcel').addEventListener('click', () => switchDesktopTab('excel'));
+      $('tabBtnData').addEventListener('click', () => switchDesktopTab('data'));
+      document.querySelectorAll('.bn-btn').forEach((b) => b.addEventListener('click', () => switchMobileView(b.dataset.view)));
+
+      $('fileInput').addEventListener('change', (e) => { if (e.target.files.length) handleUploadFile(e.target.files[0]); e.target.value = ''; });
+      $('btnDemo').addEventListener('click', loadDemoScan);
+      $('btnDemoWelcome').addEventListener('click', loadDemoScan);
+      $('btnPrevPage').addEventListener('click', () => goToPage(state.currentPage - 1));
+      $('btnNextPage').addEventListener('click', () => goToPage(state.currentPage + 1));
+      $('pageInput').addEventListener('change', (e) => goToPage(e.target.value));
+      $('btnZoomIn').addEventListener('click', () => { state.zoom = Math.min(3, state.zoom + 0.15); applyZoom(); });
+      $('btnZoomOut').addEventListener('click', () => { state.zoom = Math.max(0.25, state.zoom - 0.15); applyZoom(); });
+      $('btnZoomFit').addEventListener('click', fitZoom);
+      $('btnCropMode').addEventListener('click', () => toggleCropMode());
+      $('btnExitCrop').addEventListener('click', () => toggleCropMode(false));
+
+      $('searchInput').addEventListener('input', () => { $('btnClearSearch').style.display = $('searchInput').value ? 'flex' : 'none'; });
+      $('searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(e.shiftKey ? 'prev' : 'next'); });
+      $('btnClearSearch').addEventListener('click', () => { $('searchInput').value = ''; $('btnClearSearch').style.display = 'none'; runSearch('all'); });
+      $('btnFindPrev').addEventListener('click', () => runSearch('prev'));
+      $('btnFindNext').addEventListener('click', () => runSearch('next'));
+      $('btnFindAll').addEventListener('click', () => runSearch('all'));
+
+      $('btnGear').addEventListener('click', () => $('settingsCard').classList.toggle('open'));
+      $('btnCloseSettings').addEventListener('click', () => $('settingsCard').classList.remove('open'));
+      ['optFuzzy', 'optIgnoreDash', 'optMatchCase', 'optRemoveGrid', 'optScale', 'optPsm', 'optLang'].forEach((id) => {
+        $(id).addEventListener('change', () => {
+          state.settings.fuzzy = $('optFuzzy').checked;
+          state.settings.ignoreDash = $('optIgnoreDash').checked;
+          state.settings.matchCase = $('optMatchCase').checked;
+          state.settings.removeGrid = $('optRemoveGrid').checked;
+          state.settings.scale = $('optScale').value;
+          state.settings.psm = $('optPsm').value;
+          state.settings.lang = $('optLang').value;
+          saveAppState();
+          if ($('searchInput').value.trim()) runSearch('all');
+        });
+      });
+
+      $('btnRecognizeNow').addEventListener('click', () => runOcrForPages(state.pages.filter((p) => p.isScan && !p.ocrDone)));
+      $('btnRecognizeOne').addEventListener('click', () => { const p = state.pages[state.currentPage - 1]; if (p) runOcrForPages([p]); });
+      $('btnReOcr').addEventListener('click', () => runOcrForPages(state.pages.filter((p) => p.isScan)));
+      $('btnCancelOcr').addEventListener('click', () => { state.ocrCancel = true; });
+
+      $('btnViewText').addEventListener('click', () => {
+        const sel = $('rawPageSelect'); sel.innerHTML = '';
+        state.pages.forEach((p) => { const o = document.createElement('option'); o.value = p.pageNum; o.textContent = `Halaman ${p.pageNum}`; sel.appendChild(o); });
+        sel.value = state.currentPage;
+        $('rawTextArea').value = state.pages[state.currentPage - 1]?.rawText || '';
+        $('textModal').classList.add('open');
+      });
+      $('rawPageSelect').addEventListener('change', (e) => { $('rawTextArea').value = state.pages[Number(e.target.value) - 1]?.rawText || ''; });
+      $('btnCopyRawText').addEventListener('click', () => copyText($('rawTextArea').value));
+      $('btnCloseTextModal').addEventListener('click', () => $('textModal').classList.remove('open'));
+      $('btnCloseTextModal2').addEventListener('click', () => $('textModal').classList.remove('open'));
+      $('btnApplyManualText').addEventListener('click', async () => {
+        const p = state.pages[Number($('rawPageSelect').value) - 1];
+        if (!p) return;
+        const lines = $('rawTextArea').value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        p.words = [];
+        lines.forEach((ln, li) => ln.split(/\s+/).filter(Boolean).forEach((tok, ti, arr) => {
+          const y0 = Math.min(0.95, 0.05 + (li / Math.max(1, lines.length)) * 0.88);
+          const x0 = Math.min(0.92, 0.05 + (ti / Math.max(1, arr.length)) * 0.85);
+          p.words.push({ text: tok, x0, y0, x1: x0 + 0.06, y1: y0 + 0.02, conf: 100, lineId: li });
+        }));
+        p.ocrDone = true;
+        rebuildPageText(p);
+        await savePageCheckpoint(p);
+        updateScanPanels();
+        parseExcelFromAllPages();
+        $('textModal').classList.remove('open');
+        toast('Teks manual tersimpan offline!');
+      });
+
+      $('btnCloseCropModal').addEventListener('click', () => $('cropResultModal').classList.remove('open'));
+      $('btnCopyCropText').addEventListener('click', () => copyText($('cropResultText').value));
+      $('btnSearchCropText').addEventListener('click', () => {
+        const t = $('cropResultText').value.trim().split(/\s+/)[0] || '';
+        $('cropResultModal').classList.remove('open');
+        if (t) { $('searchInput').value = t; runSearch('all'); }
+      });
+
+      $('btnAddRow').addEventListener('click', () => {
+        state.customRows.push({ _id: 'cust_' + Date.now(), page: String(state.currentPage), material: '', description: '', orderQty: '', deliveryQty: '0', weight: '', volume: '', customerPO: '', salesOrder: '' });
+        parseExcelFromAllPages(); saveAppState();
+      });
+      $('btnParseExcel').addEventListener('click', () => { parseExcelFromAllPages(); toast('Tabel diperbarui.'); });
+      $('btnExportXlsx').addEventListener('click', exportXlsx);
+      $('btnCopyTsv').addEventListener('click', () => {
+        const rows = getFilteredRows(); const cols = EXCEL_COLS.filter((c) => state.visibleCols.has(c.key));
+        copyText([cols.map((c) => c.label).join('\t'), ...rows.map((r) => cols.map((c) => String(r[c.key] ?? '')).join('\t'))].join('\n'), 'TSV disalin!');
+      });
+      $('btnExportCsv').addEventListener('click', () => {
+        const rows = getFilteredRows(); const cols = EXCEL_COLS.filter((c) => state.visibleCols.has(c.key));
+        const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const csv = '\uFEFF' + [cols.map((c) => esc(c.label)).join(','), ...rows.map((r) => cols.map((c) => esc(r[c.key])).join(','))].join('\r\n');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' })); a.download = 'PDF_Scan_Finder.csv'; a.click();
+      });
+      $('btnClearFilters').addEventListener('click', () => { state.excelFilters = {}; saveAppState(); renderExcelTable(); });
+
+      $('afSortAsc').addEventListener('click', () => {
+        const k = state.activeAfCol; if (!k) return;
+        state.excelRows.sort((a, b) => String(a[k] ?? '').localeCompare(String(b[k] ?? ''), undefined, { numeric: true }));
+        $('afPopover').classList.remove('open'); renderExcelTable();
+      });
+      $('afSortDesc').addEventListener('click', () => {
+        const k = state.activeAfCol; if (!k) return;
+        state.excelRows.sort((a, b) => String(b[k] ?? '').localeCompare(String(a[k] ?? ''), undefined, { numeric: true }));
+        $('afPopover').classList.remove('open'); renderExcelTable();
+      });
+      $('afApply').addEventListener('click', () => {
+        const k = state.activeAfCol; if (!k) return;
+        const set = new Set(); $('afList').querySelectorAll('input:checked').forEach((cb) => set.add(cb.value));
+        const all = new Set(state.excelRows.map((r) => String(r[k] ?? '')));
+        if (set.size === all.size) delete state.excelFilters[k]; else state.excelFilters[k] = set;
+        $('afPopover').classList.remove('open'); saveAppState(); renderExcelTable();
+      });
+      $('afClear').addEventListener('click', () => { if (state.activeAfCol) delete state.excelFilters[state.activeAfCol]; $('afPopover').classList.remove('open'); saveAppState(); renderExcelTable(); });
+      document.addEventListener('click', (e) => {
+        const pop = $('afPopover');
+        if (pop.classList.contains('open') && !pop.contains(e.target) && !e.target.closest('.af-btn')) pop.classList.remove('open');
+      });
+
+      $('btnExportBackup').addEventListener('click', exportBackupJson);
+      $('btnWarnBackup').addEventListener('click', exportBackupJson);
+      $('importBackupInput').addEventListener('change', (e) => { if (e.target.files[0]) importBackupJson(e.target.files[0]); e.target.value = ''; });
+      $('btnResetAllData').addEventListener('click', async () => {
+        if (!state.dbOk) return;
+        await dbTx('documents', 'readwrite', (st) => st.clear());
+        await dbTx('pages', 'readwrite', (st) => st.clear());
+        await dbTx('appState', 'readwrite', (st) => st.clear());
+        await resetDocumentUI();
+        state.activeDocId = null; state.manualEdits = {}; state.customRows = []; state.excelFilters = {};
+        updateStorageUI();
+        toast('Semua data lokal telah dihapus.');
+      });
+
+      window.addEventListener('beforeunload', (e) => {
+        if (state.ocrRunning) { e.preventDefault(); e.returnValue = ''; }
+      });
+
+      // Boot & Auto-Restore saat halaman dibuka ulang / refresh
+      (async () => {
+        await initDB();
+        const saved = await loadAppState();
+        if (saved) {
+          if (saved.ocrSettings) state.settings = { ...DEFAULT_SETTINGS, ...saved.ocrSettings };
+          if (saved.manualRowEdits) state.manualEdits = saved.manualRowEdits;
+          if (Array.isArray(saved.customRows)) state.customRows = saved.customRows;
+          if (saved.activeFilters) {
+            for (const [k, arr] of Object.entries(saved.activeFilters)) state.excelFilters[k] = new Set(arr);
+          }
+          if (Array.isArray(saved.visibleCols)) state.visibleCols = new Set(saved.visibleCols);
+          $('optFuzzy').checked = !!state.settings.fuzzy;
+          $('optIgnoreDash').checked = !!state.settings.ignoreDash;
+          $('optMatchCase').checked = !!state.settings.matchCase;
+          $('optRemoveGrid').checked = !!state.settings.removeGrid;
+          $('optScale').value = String(state.settings.scale);
+          $('optPsm').value = String(state.settings.psm);
+          $('optLang').value = String(state.settings.lang);
+
+          if (saved.activeDocId) {
+            const ok = await restoreDocumentById(saved.activeDocId);
+            if (ok) {
+              if (saved.lastQuery) {
+                $('searchInput').value = saved.lastQuery;
+                $('btnClearSearch').style.display = 'flex';
+                runSearch('all');
+              }
+              if (saved.lastPage) goToPage(saved.lastPage);
+              toast('Dokumen & hasil OCR dipulihkan dari perangkat!', 3000);
+            }
+          }
+        }
+        updateStorageUI();
+      })();
+    })();
+  </script>
+</body>
+</html>
